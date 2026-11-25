@@ -17,7 +17,8 @@ use Illuminate\Validation\ValidationException;
  * 2. The Division Head who owns the document's unit reviews it, and may return it
  *    to the owner with a reason.
  * 3. KMT verifies the submission checks, and may return it for correction.
- * 4. The MCC gives final approval.
+ * 4. The MCC gives final approval, or rejects the version. A rejection is recorded
+ *    as its own decision value and also starts a new pass at step 1.
  * 5. KMT confirms the effective date and releases the version.
  *
  * Approval stays separate from release. Decisions are append-only, and the audit
@@ -57,7 +58,7 @@ class DocumentWorkflowService
             'permission' => 'document.master_copy.approve.manual_sop_guideline',
             'permission_scope' => 'institution',
             'waiting_on' => 'the Medical Center Chief',
-            'decisions' => ['approved', 'returned_for_revision'],
+            'decisions' => ['approved', 'rejected', 'returned_for_revision'],
         ],
         self::STEP_KMT_RELEASE => [
             'number' => 5,
@@ -137,6 +138,7 @@ class DocumentWorkflowService
     {
         $resubmission = (int) $version->workflow_pass_no > 0;
         $version->update([
+            'status' => 'submitted',
             'workflow_step' => self::STEP_DIVISION_HEAD,
             'workflow_pass_no' => (int) $version->workflow_pass_no + 1,
         ]);
@@ -168,8 +170,8 @@ class DocumentWorkflowService
             abort_unless($this->authorization->allows($actor, 'document.registry.view', (int) $document->owning_unit_id), 403, 'You do not have access to this document.');
             abort_unless($this->canActOnStep($locked, $document, $actor, $step), 403, 'Your active role assignment does not authorize this workflow step.');
 
-            if ($decisionType === 'returned_for_revision' && trim((string) $comment) === '') {
-                throw ValidationException::withMessages(['comment' => 'A reason is required when returning a document for revision.']);
+            if (in_array($decisionType, ['returned_for_revision', 'rejected'], true) && trim((string) $comment) === '') {
+                throw ValidationException::withMessages(['comment' => 'A reason is required when returning or rejecting a document.']);
             }
             if ($stepKey === self::STEP_KMT_VERIFICATION && $decisionType === 'verified') {
                 $this->assertSubmissionChecksResolved($locked, $comment, $actor);
@@ -192,12 +194,25 @@ class DocumentWorkflowService
 
             $previousStatus = $locked->status;
 
-            if ($decisionType === 'returned_for_revision') {
+            // A return and an MCC rejection both send the version back to its owner
+            // (step 1). The stored decision value keeps the two distinct.
+            if (in_array($decisionType, ['returned_for_revision', 'rejected'], true)) {
                 $locked->update(['status' => 'returned_for_revision', 'workflow_step' => null]);
-                $this->audit->record('document_version', $locked->id, $document, $actor, 'version.returned_for_revision', $previousStatus, 'returned_for_revision', $comment, [
-                    'step_key' => $stepKey,
-                    'returned_to_user_id' => (int) $document->owner_user_id,
-                ]);
+                $this->audit->record(
+                    'document_version',
+                    $locked->id,
+                    $document,
+                    $actor,
+                    $decisionType === 'rejected' ? 'version.rejected' : 'version.returned_for_revision',
+                    $previousStatus,
+                    'returned_for_revision',
+                    $comment,
+                    [
+                        'step_key' => $stepKey,
+                        'decision_type' => $decisionType,
+                        'returned_to_user_id' => (int) $document->owner_user_id,
+                    ],
+                );
 
                 return $decision;
             }
@@ -238,7 +253,12 @@ class DocumentWorkflowService
             'comment' => $comment,
             'decided_at' => now(),
         ]);
-        $version->update(['workflow_step' => null]);
+        $baseCode = $document->masterCodeRegisterEntry?->base_code;
+        $version->update([
+            'workflow_step' => null,
+            // The official version number is recorded only when KMT releases it.
+            'version_code' => $baseCode === null ? null : $baseCode.' Rev '.$version->revision_label,
+        ]);
         $this->audit->record('document_workflow_decision', $decision->id, $document, $actor, 'workflow.decision_recorded', self::STEP_KMT_RELEASE, 'released', $comment, [
             'step_key' => self::STEP_KMT_RELEASE,
             'step_no' => self::STEPS[self::STEP_KMT_RELEASE]['number'],

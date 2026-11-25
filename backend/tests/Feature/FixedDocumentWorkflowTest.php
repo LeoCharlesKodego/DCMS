@@ -136,6 +136,143 @@ class FixedDocumentWorkflowTest extends TestCase
         }
     }
 
+    public function test_a_wrong_role_cannot_decide_step_three_step_four_or_release(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+        $lifecycle = app(DocumentLifecycleService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+
+        // Step 3 is KMT submission verification, not MCC approval authority.
+        $this->decide($fixture['mcc'], $fixture['document'], $fixture['version']->fresh(), 'verified')->assertForbidden();
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_VERIFICATION, $fixture['version']->fresh()->workflow_step);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
+
+        // Step 4 is the MCC final approval, so another KMT account cannot decide it.
+        $this->decide($fixture['secondKmt'], $fixture['document'], $fixture['version']->fresh(), 'approved')->assertForbidden();
+        $this->assertSame(DocumentWorkflowService::STEP_MCC_APPROVAL, $fixture['version']->fresh()->workflow_step);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+
+        // Step 5 release needs KMT release authority; the Division Head only reviews.
+        $today = now()->toDateString();
+        $lifecycle->act($fixture['version']->fresh(), $fixture['owner'], 'propose_effective_date', null, $today);
+        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'confirm_effective_date', null, $today);
+
+        try {
+            $lifecycle->act($fixture['version']->fresh(), $fixture['divisionHead'], 'release');
+            $this->fail('A Division Head must not release a document.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $this->assertSame('approved', $fixture['version']->fresh()->status);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_RELEASE, $fixture['version']->fresh()->workflow_step);
+    }
+
+    public function test_decisions_are_refused_out_of_order(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+
+        // Step 2 is a Division Head review, so KMT verification cannot be recorded yet.
+        $this->decide($fixture['kmt'], $fixture['document'], $fixture['version'], 'verified')->assertStatus(422);
+        $this->assertDatabaseCount('document_workflow_decisions', 0);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+
+        // Step 3 is KMT verification, so MCC approval cannot be recorded yet.
+        $this->decide($fixture['mcc'], $fixture['document'], $fixture['version']->fresh(), 'approved')->assertStatus(422);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_VERIFICATION, $fixture['version']->fresh()->workflow_step);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+
+        // Step 5 is release; it is recorded by the release action, not by a decision.
+        $this->decide($fixture['kmt'], $fixture['document'], $fixture['version']->fresh(), 'approved')->assertStatus(409);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_RELEASE, $fixture['version']->fresh()->workflow_step);
+    }
+
+    public function test_a_return_from_step_three_and_a_rejection_at_step_four_restart_at_step_one_and_repeat_the_division_head_review(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'returned_for_revision', 'Correct the document header.');
+
+        $returned = $fixture['version']->fresh();
+        $this->assertSame('returned_for_revision', $returned->status);
+        $this->assertNull($returned->workflow_step);
+
+        // Step 1 again: the owner resubmits and pass 2 opens at step 2.
+        $workflow->begin($returned, $fixture['document'], $fixture['owner']);
+        $secondPass = $fixture['version']->fresh();
+        $this->assertSame(2, $secondPass->workflow_pass_no);
+        $this->assertSame('submitted', $secondPass->status);
+        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $secondPass->workflow_step);
+
+        // Step 2 is not skipped: KMT still cannot verify before the Division Head reviews again.
+        $this->decide($fixture['kmt'], $fixture['document'], $secondPass, 'verified')->assertStatus(422);
+
+        $workflow->recordDecision($secondPass, $fixture['divisionHead'], 'reviewed');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
+
+        // Step 4 rejection is its own decision value and also starts a new pass at step 1.
+        $this->decide($fixture['mcc'], $fixture['document'], $fixture['version']->fresh(), 'rejected')->assertStatus(422);
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'rejected', 'Superseded by the new institutional policy.');
+
+        $rejected = $fixture['version']->fresh();
+        $this->assertSame('returned_for_revision', $rejected->status);
+        $this->assertNull($rejected->workflow_step);
+        $this->assertDatabaseHas('document_workflow_decisions', [
+            'document_version_id' => $rejected->id,
+            'step_key' => DocumentWorkflowService::STEP_MCC_APPROVAL,
+            'pass_no' => 2,
+            'decision_type' => 'rejected',
+            'actor_user_id' => $fixture['mcc']->id,
+        ]);
+        $this->assertDatabaseHas('document_workflow_decisions', [
+            'document_version_id' => $rejected->id,
+            'step_key' => DocumentWorkflowService::STEP_KMT_VERIFICATION,
+            'pass_no' => 1,
+            'decision_type' => 'returned_for_revision',
+        ]);
+        $this->assertDatabaseHas('audit_events', ['event_type' => 'version.rejected', 'actor_user_id' => $fixture['mcc']->id]);
+
+        $workflow->begin($rejected, $fixture['document'], $fixture['owner']);
+        $this->assertSame(3, $fixture['version']->fresh()->workflow_pass_no);
+        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $fixture['version']->fresh()->workflow_step);
+    }
+
+    public function test_no_official_version_number_is_recorded_before_step_five(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+        $lifecycle = app(DocumentLifecycleService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+        $this->assertNull($fixture['version']->fresh()->version_code);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
+        $this->assertNull($fixture['version']->fresh()->version_code);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+        $this->assertNull($fixture['version']->fresh()->version_code);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_RELEASE, $fixture['version']->fresh()->workflow_step);
+
+        $today = now()->toDateString();
+        $lifecycle->act($fixture['version']->fresh(), $fixture['owner'], 'propose_effective_date', null, $today);
+        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'confirm_effective_date', null, $today);
+        $this->assertNull($fixture['version']->fresh()->version_code);
+
+        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'release');
+
+        $this->assertSame('ONP-SRV-SEC-PROC-001 Rev 1.0', $fixture['version']->fresh()->version_code);
+    }
+
     public function test_kmt_may_verify_and_release_the_same_document_and_release_clears_the_workflow_step(): void
     {
         $fixture = $this->fixture();
@@ -228,10 +365,17 @@ class FixedDocumentWorkflowTest extends TestCase
             'work_scope' => 'Other division',
             'valid_from' => now()->toDateString(),
         ]);
-        $this->role('KMT', 'Knowledge Management Team', $kmt, null, [
+        $kmtRole = $this->role('KMT', 'Knowledge Management Team', $kmt, null, [
             'document.submission.verify' => 'institution',
             'document.release.registered' => 'institution',
             'document.registry.view' => 'institution',
+        ]);
+        $secondKmt = $this->user('second-kmt@example.test');
+        $secondKmt->roleAssignments()->create([
+            'role_id' => $kmtRole->id,
+            'organizational_unit_id' => null,
+            'work_scope' => 'Second KMT account',
+            'valid_from' => now()->toDateString(),
         ]);
         $this->role('MCC', 'Medical Center Chief', $mcc, null, [
             'document.master_copy.approve.manual_sop_guideline' => 'institution',
@@ -257,11 +401,21 @@ class FixedDocumentWorkflowTest extends TestCase
             'divisionHeadRole' => $divisionHeadRole,
             'outsideDivisionHead' => $outsideDivisionHead,
             'kmt' => $kmt,
+            'kmtRole' => $kmtRole,
+            'secondKmt' => $secondKmt,
             'mcc' => $mcc,
             'unit' => $unit,
             'document' => $document,
             'version' => $version,
         ];
+    }
+
+    private function decide(User $actor, Document $document, DocumentVersion $version, string $decisionType, ?string $comment = null): \Illuminate\Testing\TestResponse
+    {
+        return $this->actingAs($actor)->postJson(
+            "/api/documents/{$document->id}/versions/{$version->id}/workflow-decisions",
+            array_filter(['decision_type' => $decisionType, 'comment' => $comment]),
+        );
     }
 
     private function user(string $email): User

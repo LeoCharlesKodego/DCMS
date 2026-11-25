@@ -22,7 +22,7 @@ class DocumentWorkflowController extends Controller
         abort_unless((int) $documentVersion->document_id === (int) $document->id, 404, 'The document version was not found.');
 
         $data = $request->validate([
-            'decision_type' => ['required', 'string', Rule::in(['reviewed', 'verified', 'approved', 'returned_for_revision'])],
+            'decision_type' => ['required', 'string', Rule::in(['reviewed', 'verified', 'approved', 'rejected', 'returned_for_revision'])],
             'comment' => ['nullable', 'string', 'max:4000'],
         ]);
 
