@@ -11,7 +11,7 @@ class Phase4BSettingService
     public function get(string $key): string
     {
         return (string) (DB::table('phase4b_settings')->where('key', $key)->value('value') ?? match ($key) {
-            'same_kmt_verify_release' => '0', 'title_size_pt' => '14', default => '',
+            'title_size_pt' => '14', default => '',
         });
     }
 

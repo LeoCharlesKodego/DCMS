@@ -14,7 +14,7 @@ use App\Services\AuthorizationService;
 use App\Services\DocumentCodeNumberingService;
 use App\Services\DocumentAuditService;
 use App\Services\DocumentLifecycleService;
-use App\Services\WorkflowDecisionService;
+use App\Services\DocumentWorkflowService;
 use App\Services\DocumentDistributionService;
 use App\Services\SubmissionValidationService;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +24,7 @@ use Illuminate\Validation\Rule;
 
 class DocumentRegistryController extends Controller
 {
-    public function index(Request $request, AuthorizationService $authorization, WorkflowDecisionService $workflowDecisions, DocumentDistributionService $distributions): JsonResponse
+    public function index(Request $request, AuthorizationService $authorization, DocumentWorkflowService $workflow, DocumentDistributionService $distributions): JsonResponse
     {
         $user = $request->user();
         $canViewInstitution = $authorization->allows($user, 'document.registry.view');
@@ -42,7 +42,7 @@ class DocumentRegistryController extends Controller
             $query->whereIn('owning_unit_id', $viewUnits);
         }
 
-        $documents = $query->get()->map(fn (Document $document) => $this->documentPayload($document, $user, $workflowDecisions, $distributions));
+        $documents = $query->get()->map(fn (Document $document) => $this->documentPayload($document, $user, $workflow, $distributions));
         $createUnits = $authorization->organizationalUnitIdsFor($user, 'document.create_revise');
 
         return response()->json([
@@ -90,7 +90,7 @@ class DocumentRegistryController extends Controller
         return response()->json(['data' => $entries]);
     }
 
-    public function store(Request $request, DocumentAuditService $audit, WorkflowDecisionService $workflowDecisions, DocumentDistributionService $distributions): JsonResponse
+    public function store(Request $request, DocumentAuditService $audit, DocumentWorkflowService $workflow, DocumentDistributionService $distributions): JsonResponse
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:500'],
@@ -115,10 +115,10 @@ class DocumentRegistryController extends Controller
             return $document;
         });
 
-        return response()->json(['data' => $this->documentPayload($document->load(['documentType', 'category', 'owner', 'owningUnit']), $request->user(), $workflowDecisions, $distributions)], 201);
+        return response()->json(['data' => $this->documentPayload($document->load(['documentType', 'category', 'owner', 'owningUnit']), $request->user(), $workflow, $distributions)], 201);
     }
 
-    public function assignCode(Request $request, Document $document, DocumentCodeNumberingService $numbering, DocumentAuditService $audit, WorkflowDecisionService $workflowDecisions, DocumentDistributionService $distributions, SubmissionValidationService $validation): JsonResponse
+    public function assignCode(Request $request, Document $document, DocumentCodeNumberingService $numbering, DocumentAuditService $audit, DocumentWorkflowService $workflow, DocumentDistributionService $distributions, SubmissionValidationService $validation): JsonResponse
     {
         abort_unless(app(AuthorizationService::class)->allows($request->user(), 'document.code.assign'), 403, 'Only an active KMT role assignment may assign a code.');
         $data = $request->validate([
@@ -132,14 +132,15 @@ class DocumentRegistryController extends Controller
         DocumentFile::query()->where('is_current', true)->whereHas('version', fn ($query) => $query->where('document_id', $document->id))->get()->each(fn (DocumentFile $file) => $validation->validate($file, $request->user()));
 
         return response()->json([
-            'data' => $this->documentPayload($document->refresh()->load(['documentType', 'category', 'owner', 'owningUnit', 'masterCodeRegisterEntry.documentTypeComponent']), $request->user(), $workflowDecisions, $distributions),
+            'data' => $this->documentPayload($document->refresh()->load(['documentType', 'category', 'owner', 'owningUnit', 'masterCodeRegisterEntry.documentTypeComponent']), $request->user(), $workflow, $distributions),
             'master_code_register_entry' => $entry,
         ]);
     }
 
-    private function documentPayload(Document $document, User $viewer, WorkflowDecisionService $workflowDecisions, DocumentDistributionService $distributions): array
+    private function documentPayload(Document $document, User $viewer, DocumentWorkflowService $workflow, DocumentDistributionService $distributions): array
     {
         $baseCode = $document->masterCodeRegisterEntry?->base_code;
+        $document->versions->each(fn ($version) => $version->setRelation('document', $document));
 
         return [
             'id' => $document->id,
@@ -167,8 +168,8 @@ class DocumentRegistryController extends Controller
                 'created_at' => $version->created_at?->toISOString(),
                 'available_actions' => app(DocumentLifecycleService::class)->availableActions($version, $viewer),
                 'lifecycle_note' => app(DocumentLifecycleService::class)->statusNote($version),
-                'workflow_tasks' => $workflowDecisions->visibleTasksFor($viewer, $version),
-                'decision_reason' => $workflowDecisions->decisionReasonFor($viewer, $version),
+                'workflow' => $workflow->stateFor($version, $viewer),
+                'decision_reason' => $workflow->decisionReasonFor($version, $viewer),
                 'distributions' => $distributions->visibleFor($version, $viewer),
                 'files' => $version->files->map(fn ($file) => [
                     'id' => $file->id,

@@ -6,11 +6,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
-class WorkflowDecision extends Model
+/** Append-only evidence for each decision taken in the fixed document workflow. */
+class DocumentWorkflowDecision extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['workflow_task_id', 'actor_user_id', 'decision_type', 'comment', 'decided_at'];
+    protected $fillable = ['document_version_id', 'step_key', 'pass_no', 'actor_user_id', 'decision_type', 'comment', 'decided_at'];
 
     protected function casts(): array
     {
@@ -23,9 +24,9 @@ class WorkflowDecision extends Model
         static::deleting(fn () => throw new LogicException('Workflow decisions are append-only.'));
     }
 
-    public function task(): BelongsTo
+    public function documentVersion(): BelongsTo
     {
-        return $this->belongsTo(WorkflowTask::class, 'workflow_task_id');
+        return $this->belongsTo(DocumentVersion::class);
     }
 
     public function actor(): BelongsTo

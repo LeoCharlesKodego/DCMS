@@ -17,7 +17,6 @@ class DocumentConfigurationController extends Controller
         return response()->json([
             'data' => DocumentType::query()->orderBy('name')->get([
                 'id', 'code', 'name', 'description', 'is_active',
-                'approval_flow_profile',
             ]),
         ]);
     }
@@ -31,7 +30,6 @@ class DocumentConfigurationController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['sometimes', 'boolean'],
-            'approval_flow_profile' => ['sometimes', 'required', 'string', 'in:source_defined,phase4b_manual_sop_guideline,deferred'],
         ]);
 
         $type = DB::transaction(function () use ($data, $request, $audit): DocumentType {
@@ -53,7 +51,6 @@ class DocumentConfigurationController extends Controller
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'is_active' => ['sometimes', 'boolean'],
-            'approval_flow_profile' => ['sometimes', 'required', 'string', 'in:source_defined,phase4b_manual_sop_guideline,deferred'],
         ]);
 
         DB::transaction(function () use ($data, $request, $documentType, $audit): void {

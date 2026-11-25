@@ -8,8 +8,7 @@ use App\Http\Controllers\InstitutionConfigurationController;
 use App\Http\Controllers\DocumentRegistryController;
 use App\Http\Controllers\DocumentVersionController;
 use App\Http\Controllers\DocumentLifecycleController;
-use App\Http\Controllers\WorkflowTemplateConfigurationController;
-use App\Http\Controllers\WorkflowDecisionController;
+use App\Http\Controllers\DocumentWorkflowController;
 use App\Http\Controllers\DocumentDistributionController;
 use App\Http\Controllers\DocumentMigrationController;
 use App\Http\Controllers\ExternalReferenceController;
@@ -51,12 +50,6 @@ Route::middleware('web')->group(function () {
             Route::patch('/configuration/document-types/{documentType}', [DocumentConfigurationController::class, 'updateType']);
             Route::post('/configuration/document-categories', [DocumentConfigurationController::class, 'storeCategory']);
             Route::patch('/configuration/document-categories/{documentCategory}', [DocumentConfigurationController::class, 'updateCategory']);
-            Route::get('/admin/workflow-templates', [WorkflowTemplateConfigurationController::class, 'index']);
-            Route::post('/admin/workflow-templates', [WorkflowTemplateConfigurationController::class, 'store']);
-            Route::post('/admin/workflow-templates/{workflowTemplate}/versions', [WorkflowTemplateConfigurationController::class, 'storeVersion']);
-            Route::post('/admin/workflow-template-versions/{workflowTemplateVersion}/publish', [WorkflowTemplateConfigurationController::class, 'publish']);
-            Route::patch('/admin/workflow-templates/{workflowTemplate}', [WorkflowTemplateConfigurationController::class, 'updateTemplate']);
-            Route::put('/admin/settings/same-kmt-verify-release', [Phase4BSettingsController::class, 'updateSameAccount']);
         });
 
         Route::get('/configuration/document-types', [DocumentConfigurationController::class, 'indexTypes']);
@@ -71,7 +64,7 @@ Route::middleware('web')->group(function () {
         Route::post('/documents/{document}/versions', [DocumentVersionController::class, 'store']);
         Route::post('/documents/{document}/versions/{documentVersion}/files', [DocumentVersionController::class, 'replaceFiles']);
         Route::post('/documents/{document}/versions/{documentVersion}/actions', [DocumentLifecycleController::class, 'act']);
-        Route::post('/workflow-tasks/{workflowTask}/decisions', [WorkflowDecisionController::class, 'store']);
+        Route::post('/documents/{document}/versions/{documentVersion}/workflow-decisions', [DocumentWorkflowController::class, 'store']);
         Route::get('/distribution/target-options', [DocumentDistributionController::class, 'options']);
         Route::get('/distribution/inbox', [DocumentDistributionController::class, 'inbox']);
         Route::post('/documents/{document}/versions/{documentVersion}/distributions', [DocumentDistributionController::class, 'store']);

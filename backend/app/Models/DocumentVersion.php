@@ -5,11 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class DocumentVersion extends Model
 {
-    protected $fillable = ['document_id', 'sequence_no', 'revision_label', 'proposed_effective_date', 'effective_date', 'version_code', 'change_summary', 'status', 'created_by_user_id'];
+    protected $fillable = ['document_id', 'sequence_no', 'revision_label', 'proposed_effective_date', 'effective_date', 'version_code', 'change_summary', 'status', 'workflow_step', 'workflow_pass_no', 'created_by_user_id'];
 
     protected function casts(): array
     {
@@ -31,9 +30,9 @@ class DocumentVersion extends Model
         return $this->hasMany(DocumentFile::class)->orderBy('uploaded_at');
     }
 
-    public function workflowInstance(): HasOne
+    public function workflowDecisions(): HasMany
     {
-        return $this->hasOne(WorkflowInstance::class);
+        return $this->hasMany(DocumentWorkflowDecision::class)->orderBy('decided_at');
     }
 
     public function distributions(): HasMany

@@ -16,16 +16,13 @@ use App\Models\OrganizationalUnit;
 use App\Models\Role;
 use App\Models\SubmissionValidationRun;
 use App\Models\User;
-use App\Models\WorkflowDecision;
-use App\Models\WorkflowInstance;
-use App\Models\WorkflowStageInstance;
-use App\Models\WorkflowTask;
+use App\Models\DocumentWorkflowDecision;
 use App\Services\DocumentAuditService;
 use App\Services\DocumentCodeNumberingService;
 use App\Services\DocumentDistributionService;
 use App\Services\DocumentLifecycleService;
 use App\Services\DocumentVersionStorageService;
-use App\Services\WorkflowDecisionService;
+use App\Services\DocumentWorkflowService;
 use Database\Seeders\LocalPhase8DemoSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Http\UploadedFile;
@@ -51,7 +48,7 @@ class DevSampleDocuments extends Command
         DocumentCodeNumberingService $numbering,
         DocumentVersionStorageService $storage,
         DocumentLifecycleService $lifecycle,
-        WorkflowDecisionService $decisions,
+        DocumentWorkflowService $workflow,
         DocumentDistributionService $distributions,
     ): int {
         if (app()->environment('production')) {
@@ -123,17 +120,6 @@ class DevSampleDocuments extends Command
             }
         };
 
-        $pendingTask = function (DocumentVersion $version, string $actionType): WorkflowTask {
-            $instanceId = $version->workflowInstance()->value('id');
-
-            return WorkflowTask::query()
-                ->whereHas('stageInstance', fn ($query) => $query->where('workflow_instance_id', $instanceId))
-                ->where('status', 'pending')
-                ->get()
-                ->first(fn (WorkflowTask $task): bool => $task->stageInstance->templateStage->action_type === $actionType)
-                ?? throw new \RuntimeException('No pending '.$actionType.' task was created for the sample workflow.');
-        };
-
         // 1. Awaiting an official code: only the assign-code form is available.
         $pendingCode = $makeDocument('Awaiting official code');
 
@@ -142,14 +128,14 @@ class DevSampleDocuments extends Command
         $draftCode = $assignCode($draft);
         $draftVersion = $uploadDraft($draft, $draftCode);
 
-        // 3. Returned by KMT verification: returned forms plus a resubmit path.
+        // 3. Returned by the Division Head: returned forms plus a resubmit path.
         $returned = $makeDocument('Returned procedure');
         $returnedCode = $assignCode($returned);
         $returnedVersion = $uploadDraft($returned, $returnedCode);
         $returnedVersion = $lifecycle->act($returnedVersion, $owner, 'submit');
-        $decisions->decide(
-            $pendingTask($returnedVersion, 'verification'),
-            $kmt,
+        $workflow->recordDecision(
+            $returnedVersion,
+            $divisionHead,
             'returned_for_revision',
             'Sample: fictional submission returned so the correction form can be exercised.',
         );
@@ -159,9 +145,9 @@ class DevSampleDocuments extends Command
         $releasedCode = $assignCode($released);
         $releasedVersion = $uploadDraft($released, $releasedCode);
         $releasedVersion = $lifecycle->act($releasedVersion, $owner, 'submit');
-        $decisions->decide($pendingTask($releasedVersion, 'verification'), $kmt, 'verified', 'Sample: fictional submission checks reviewed.');
-        $decisions->decide($pendingTask($releasedVersion->refresh(), 'review'), $divisionHead, 'reviewed', 'Sample: fictional Division Head review recorded.');
-        $decisions->decide($pendingTask($releasedVersion->refresh(), 'approval'), $mcc, 'approved', 'Sample: fictional final approval recorded.');
+        $workflow->recordDecision($releasedVersion, $divisionHead, 'reviewed', 'Sample: fictional Division Head review recorded.');
+        $workflow->recordDecision($releasedVersion, $kmt, 'verified', 'Sample: fictional submission checks reviewed.');
+        $workflow->recordDecision($releasedVersion, $mcc, 'approved', 'Sample: fictional final approval recorded.');
         $today = now()->toDateString();
         $lifecycle->act($releasedVersion->refresh(), $owner, 'propose_effective_date', null, $today);
         $lifecycle->act($releasedVersion->refresh(), $kmtRelease, 'confirm_effective_date', null, $today);
@@ -222,9 +208,6 @@ class DevSampleDocuments extends Command
 
         $versions = DocumentVersion::query()->whereIn('document_id', $ids)->pluck('id')->all();
         $files = DocumentFile::query()->whereIn('document_version_id', $versions)->pluck('id')->all();
-        $instances = WorkflowInstance::query()->whereIn('document_version_id', $versions)->pluck('id')->all();
-        $stages = WorkflowStageInstance::query()->whereIn('workflow_instance_id', $instances)->pluck('id')->all();
-        $tasks = WorkflowTask::query()->whereIn('workflow_stage_instance_id', $stages)->pluck('id')->all();
         $distributions = DocumentDistribution::query()->whereIn('document_version_id', $versions)->pluck('id')->all();
         $recipients = DistributionRecipient::query()->whereIn('document_distribution_id', $distributions)->pluck('id')->all();
 
@@ -233,10 +216,7 @@ class DevSampleDocuments extends Command
         DistributionRecipient::query()->whereIn('id', $recipients)->delete();
         DistributionTarget::query()->whereIn('document_distribution_id', $distributions)->delete();
         DocumentDistribution::query()->whereIn('id', $distributions)->delete();
-        WorkflowDecision::query()->whereIn('workflow_task_id', $tasks)->delete();
-        WorkflowTask::query()->whereIn('id', $tasks)->delete();
-        WorkflowStageInstance::query()->whereIn('id', $stages)->delete();
-        WorkflowInstance::query()->whereIn('id', $instances)->delete();
+        DocumentWorkflowDecision::query()->whereIn('document_version_id', $versions)->delete();
         SubmissionValidationRun::query()->whereIn('document_file_id', $files)->delete();
         DocumentFile::query()->whereIn('id', $files)->delete();
         DocumentVersion::query()->whereIn('id', $versions)->delete();
