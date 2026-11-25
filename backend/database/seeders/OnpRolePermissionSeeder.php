@@ -22,12 +22,10 @@ class OnpRolePermissionSeeder extends Seeder
             'document.create_revise' => 'Process Owner creates and revises unit documents and maintains content accuracy.',
             'document.review.periodic' => 'Process Owner reviews each document every three years or sooner.',
             'document.copy_list.maintain' => 'Process Owner maintains the unit list of authorized copies.',
-            'document.review.verify' => 'QMR reviews and verifies documentation before final approval.',
             'document.submission.verify' => 'KMT verifies submission checks and returns submissions for revision.',
             'document.review.division_head' => 'Owning Division Head reviews manuals, SOPs, and guidelines under Phase 4B.',
             'document.master_copy.approve.manual_sop_guideline' => 'MCC is final approver for Master Copies of manuals, SOPs, and guidelines.',
             'document.code.consult.division' => 'Division Head is consulted on division-specific codes and high-risk content.',
-            'document.review.policy_specific_guideline_template' => 'Department Head and Service Chief appear as reviewers on policy and specific-guideline templates.',
             'document.code.approve.high_risk' => 'Quality Management Committee approves codes for high-risk documents.',
             'qms.requirements.identify' => 'Management Committee identifies required QMS documentation.',
             'form.internal.approve_before_coding' => 'Forms Committee approves internal forms before KMT coding.',
@@ -38,12 +36,12 @@ class OnpRolePermissionSeeder extends Seeder
 
         $roles = [
             'MCC' => ['Medical Center Chief (MCC)', ['document.master_copy.approve.manual_sop_guideline' => 'institution', 'document.registry.view' => 'institution']],
-            'QMR' => ['Quality Management Representative (QMR)', ['document.review.verify' => 'institution', 'document.audit.annual' => 'institution', 'document.registry.view' => 'institution']],
+            'QMR' => ['Quality Management Representative (QMR)', ['document.audit.annual' => 'institution', 'document.registry.view' => 'institution']],
             'KMT' => ['Knowledge Management Team (KMT)', ['document.code.assign' => 'institution', 'document.submission.verify' => 'institution', 'document.register' => 'institution', 'document.release.registered' => 'institution', 'document.stamp' => 'institution', 'document.distribute' => 'institution', 'document.audit.annual' => 'institution', 'document.registry.view' => 'institution', 'records.manage' => 'institution']],
             'PROCESS_OWNER' => ['Process Owner', ['document.create_revise' => 'organizational_unit', 'document.review.periodic' => 'organizational_unit', 'document.copy_list.maintain' => 'organizational_unit', 'document.registry.view' => 'organizational_unit']],
             'DIVISION_HEAD' => ['Division Head', ['document.code.consult.division' => 'organizational_unit', 'document.review.division_head' => 'organizational_unit', 'document.create_revise' => 'organizational_unit', 'document.registry.view' => 'organizational_unit']],
-            'DEPARTMENT_HEAD' => ['Department Head', ['document.review.policy_specific_guideline_template' => 'organizational_unit', 'document.registry.view' => 'organizational_unit']],
-            'SERVICE_CHIEF' => ['Service Chief', ['document.review.policy_specific_guideline_template' => 'organizational_unit', 'document.registry.view' => 'organizational_unit']],
+            'DEPARTMENT_HEAD' => ['Department Head', ['document.registry.view' => 'organizational_unit']],
+            'SERVICE_CHIEF' => ['Service Chief', ['document.registry.view' => 'organizational_unit']],
             'QUALITY_MANAGEMENT_COMMITTEE' => ['Quality Management Committee', ['document.code.approve.high_risk' => 'institution']],
             'MANAGEMENT_COMMITTEE' => ['Management Committee', ['qms.requirements.identify' => 'institution']],
             'FORMS_COMMITTEE' => ['Forms Committee', ['form.internal.approve_before_coding' => 'institution']],
@@ -71,6 +69,13 @@ class OnpRolePermissionSeeder extends Seeder
                 }
                 $role->permissions()->sync($sync);
             }
+
+            // The single fixed workflow has no stage for these grants. Remove any
+            // row left by an earlier seed so the database matches the declaration.
+            Permission::query()->whereIn('code', [
+                'document.review.verify',
+                'document.review.policy_specific_guideline_template',
+            ])->delete();
         });
     }
 }
