@@ -160,37 +160,40 @@ test('a draft is submitted, reviewed, verified, approved, dated, and released', 
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Draft procedure')
   await expect(detail.getByRole('heading', { name: 'Your decision' })).toBeVisible()
-  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('Division Head review')
-  const reviewForm = workflowTask(detail, 'Accepted')
+  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('Division: Review')
+  const reviewForm = workflowTask(detail, 'Forward to KMT')
   await expect(reviewForm).toBeVisible()
-  await expect(reviewForm.getByRole('button', { name: 'Corrections needed', exact: true })).toBeVisible()
-  await reviewForm.getByRole('button', { name: 'Corrections needed', exact: true }).click()
+  await expect(reviewForm.getByRole('button', { name: 'Return to Owner', exact: true })).toBeVisible()
+  await reviewForm.getByRole('button', { name: 'Return to Owner', exact: true }).click()
   await expect(reviewForm.locator('.field-error')).toContainText('A reason is required')
   await expect(reviewForm.locator('textarea[name="comment"]')).toHaveAttribute('aria-invalid', 'true')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')
-  await reviewForm.getByRole('button', { name: 'Accepted', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded Accepted')
+  await reviewForm.getByRole('button', { name: 'Forward to KMT', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Recorded Forward to KMT')
   await expect(detail.locator('.version-head .stamp')).toHaveText('In review')
 
-  // Step 3: KMT verification. The sample file carries findings KMT must resolve with
-  // a recorded reason.
+  // Step 3: KMT: Format Review. The sample file carries findings KMT must resolve
+  // with a recorded reason.
   await signInAs(page, KMT)
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Draft procedure')
-  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('KMT verification')
+  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('KMT: Format Review')
   const verifyForm = workflowTask(detail, 'Accepted')
   await verifyForm.locator('textarea[name="comment"]').fill('Fictional browser test: warnings reviewed against the sample file.')
   await verifyForm.getByRole('button', { name: 'Accepted', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recorded Accepted')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Ready for approval')
 
-  // Step 4: MCC final approval.
+  // Step 4: MCC: Approval.
   await signInAs(page, MCC)
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Draft procedure')
-  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('MCC approval')
+  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('MCC: Approval')
   const approvalForm = workflowTask(detail, 'Approved')
-  await expect(approvalForm.getByRole('button', { name: 'Returned / Rejected', exact: true })).toBeVisible()
+  // Returned and Rejected are separate decisions, each requiring a reason.
+  await expect(approvalForm.getByRole('button')).toHaveCount(3)
+  await expect(approvalForm.getByRole('button', { name: 'Returned', exact: true })).toBeVisible()
+  await expect(approvalForm.getByRole('button', { name: 'Rejected', exact: true })).toBeVisible()
   await approvalForm.getByRole('button', { name: 'Approved', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recorded Approved')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Approved')

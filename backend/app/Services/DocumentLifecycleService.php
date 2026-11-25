@@ -96,13 +96,13 @@ class DocumentLifecycleService
             return 'KMT must assign an official code before this version can be submitted.';
         }
         if ($version->status === 'submitted') {
-            return 'Awaiting review by the Division Head who owns this document.';
+            return 'Awaiting Division: Review by the Division Head who owns this document.';
         }
         if ($version->status === 'in_review') {
-            return 'Awaiting KMT submission verification.';
+            return 'Awaiting KMT: Format Review.';
         }
         if ($version->status === 'ready_for_approval') {
-            return 'Awaiting MCC final approval.';
+            return 'Awaiting MCC: Approval.';
         }
         if ($version->status === 'approved' && ! $version->proposed_effective_date && ! $version->effective_date) {
             return 'The Process Owner must propose an effective date for KMT to confirm before release.';
@@ -111,10 +111,10 @@ class DocumentLifecycleService
             return 'Awaiting KMT confirmation of the Process Owner proposed effective date.';
         }
         if (in_array($version->status, ['approved', 'scheduled'], true) && ! $version->effective_date) {
-            return 'KMT must confirm the proposed effective date before release.';
+            return 'KMT must confirm the proposed effective date before KMT: Registration and Archiving.';
         }
         if ($version->status === 'scheduled' && $version->effective_date?->format('Y-m-d') > Institution::localDate()) {
-            return 'KMT can release this version on or after its effective date.';
+            return 'KMT can register and archive this version on or after its effective date.';
         }
 
         return null;

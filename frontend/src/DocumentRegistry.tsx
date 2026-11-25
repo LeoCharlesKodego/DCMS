@@ -53,20 +53,24 @@ const VIEW_COPY: Record<RegistryView, { loading: string; heading: string; descri
 }
 
 const WORKFLOW_STEPS = [
-  { number: 1, label: 'Process Owner submission' },
-  { number: 2, label: 'Division Head review' },
-  { number: 3, label: 'KMT verification' },
-  { number: 4, label: 'MCC approval' },
-  { number: 5, label: 'KMT release' },
+  { number: 1, label: 'Owner: Creation / Revision' },
+  { number: 2, label: 'Division: Review' },
+  { number: 3, label: 'KMT: Format Review' },
+  { number: 4, label: 'MCC: Approval' },
+  { number: 5, label: 'KMT: Registration and Archiving' },
 ]
 
-/** The decision wording the ONP flow diagram uses, kept out of the component bodies. */
-const DECISION_LABELS: Record<string, string> = {
-  reviewed: 'Accepted',
-  verified: 'Accepted',
-  approved: 'Approved',
-  returned_for_revision: 'Corrections needed',
-  rejected: 'Returned / Rejected',
+/** The decision wording the ONP flow diagram uses, per step. */
+const DECISION_LABELS: Record<string, Record<string, string>> = {
+  division_head_review: { reviewed: 'Forward to KMT', returned_for_revision: 'Return to Owner' },
+  kmt_verification: { verified: 'Accepted', returned_for_revision: 'Corrections needed' },
+  mcc_approval: { approved: 'Approved', returned_for_revision: 'Returned', rejected: 'Rejected' },
+}
+
+function decisionLabel(step: string | null, decision: string) {
+  const label = step === null ? undefined : DECISION_LABELS[step]?.[decision]
+
+  return label ?? readableStatus(decision)
 }
 
 const NEGATIVE_DECISIONS = new Set(['returned_for_revision', 'rejected'])
@@ -241,8 +245,9 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     const decisionType = submitter?.value ?? ''
     setDecisionError(null)
     const comment = String(form.get('comment') ?? '').trim()
+    const label = decisionLabel(version.workflow.step, decisionType)
     if (NEGATIVE_DECISIONS.has(decisionType) && !comment) {
-      const message = `A reason is required for ${(DECISION_LABELS[decisionType] ?? decisionType).toLowerCase()}.`
+      const message = `A reason is required to record ${label}.`
       setDecisionError({ versionId: version.id, message })
       setError(message)
       setBusy(false)
@@ -250,7 +255,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     }
     try {
       await authRequest(`/documents/${document.id}/versions/${version.id}/workflow-decisions`, 'POST', { decision_type: decisionType, comment: comment || null })
-      await refresh(); setNotice(`Recorded ${DECISION_LABELS[decisionType] ?? decisionType.replaceAll('_', ' ')} for revision ${version.revision_label} of ${document.title}.`)
+      await refresh(); setNotice(`Recorded ${label} for revision ${version.revision_label} of ${document.title}.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not record the workflow decision.') }
     finally { setBusy(false) }
   }
@@ -342,13 +347,14 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
               if (!state.can_decide || !state.decisions.length) {
                 return <p className="decision-reason" key={decisionVersion.id}>{decisionVersion.decision_reason ?? 'No approval decision is waiting for you on this document.'}</p>
               }
+              const reasonOptions = state.decisions.filter((decision) => NEGATIVE_DECISIONS.has(decision)).map((decision) => decisionLabel(state.step, decision))
               return <form key={decisionVersion.id} className="decision-form" onSubmit={(event) => workflowDecision(event, document, decisionVersion)}>
                 <p><strong>{state.label}</strong> is waiting for you on revision {decisionVersion.revision_label}.</p>
                 <small>{state.waiting_on}{state.pass_no > 1 ? ` · Review pass ${state.pass_no}` : ''}</small>
                 <label>Reason<textarea name="comment" rows={3} maxLength={4000} placeholder="Write the reason when correcting or rejecting this version" aria-invalid={decisionError?.versionId === decisionVersion.id ? true : undefined} aria-describedby={decisionError?.versionId === decisionVersion.id ? `decision-${decisionVersion.id}-help decision-${decisionVersion.id}-error` : `decision-${decisionVersion.id}-help`} /></label>
-                <p className="form-hint" id={`decision-${decisionVersion.id}-help`}>A written reason is required for {DECISION_LABELS.returned_for_revision} and {DECISION_LABELS.rejected}.</p>
+                <p className="form-hint" id={`decision-${decisionVersion.id}-help`}>A written reason is required for {reasonOptions.join(' or ')}.</p>
                 {decisionError?.versionId === decisionVersion.id && <p className="field-error" id={`decision-${decisionVersion.id}-error`} role="alert">{decisionError.message}</p>}
-                <div className="decision-actions">{state.decisions.map((decision) => <button key={decision} className={`button ${NEGATIVE_DECISIONS.has(decision) ? 'button-secondary' : 'button-primary'}`} type="submit" name="decision_type" value={decision} disabled={busy}>{busy ? 'Recording…' : DECISION_LABELS[decision] ?? readableStatus(decision)}</button>)}</div>
+                <div className="decision-actions">{state.decisions.map((decision) => <button key={decision} className={`button ${NEGATIVE_DECISIONS.has(decision) ? 'button-secondary' : 'button-primary'}`} type="submit" name="decision_type" value={decision} disabled={busy}>{busy ? 'Recording…' : decisionLabel(state.step, decision)}</button>)}</div>
               </form>
             })}
           </section>

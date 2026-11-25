@@ -35,7 +35,7 @@ class DocumentWorkflowService
     private const STEPS = [
         self::STEP_DIVISION_HEAD => [
             'number' => 2,
-            'label' => 'Owning Division Head review',
+            'label' => 'Division: Review',
             'action' => 'review',
             'permission' => 'document.review.division_head',
             'permission_scope' => 'organizational_unit',
@@ -44,29 +44,29 @@ class DocumentWorkflowService
         ],
         self::STEP_KMT_VERIFICATION => [
             'number' => 3,
-            'label' => 'KMT submission verification',
+            'label' => 'KMT: Format Review',
             'action' => 'verification',
             'permission' => 'document.submission.verify',
             'permission_scope' => 'institution',
-            'waiting_on' => 'KMT verification',
+            'waiting_on' => 'KMT: Format Review',
             'decisions' => ['verified', 'returned_for_revision'],
         ],
         self::STEP_MCC_APPROVAL => [
             'number' => 4,
-            'label' => 'MCC final approval',
+            'label' => 'MCC: Approval',
             'action' => 'approval',
             'permission' => 'document.master_copy.approve.manual_sop_guideline',
             'permission_scope' => 'institution',
             'waiting_on' => 'the Medical Center Chief',
-            'decisions' => ['approved', 'rejected', 'returned_for_revision'],
+            'decisions' => ['approved', 'returned_for_revision', 'rejected'],
         ],
         self::STEP_KMT_RELEASE => [
             'number' => 5,
-            'label' => 'KMT release',
+            'label' => 'KMT: Registration and Archiving',
             'action' => 'release',
             'permission' => 'document.release.registered',
             'permission_scope' => 'institution',
-            'waiting_on' => 'KMT to confirm the effective date and release',
+            'waiting_on' => 'KMT: Registration and Archiving',
             'decisions' => [],
         ],
     ];
@@ -121,7 +121,7 @@ class DocumentWorkflowService
         if ($step['action'] === 'release') {
             return $this->authorization->allows($actor, 'document.release.registered')
                 ? null
-                : 'This step is waiting on KMT release.';
+                : 'This step is waiting on KMT: Registration and Archiving.';
         }
 
         if ($this->actorDecidedInPass($version, $actor)) {
@@ -158,10 +158,16 @@ class DocumentWorkflowService
         }
 
         $step = self::STEPS[$decision->step_key] ?? null;
+        $label = match (true) {
+            $decision->decision_type === 'rejected' => 'Rejected',
+            $decision->step_key === self::STEP_DIVISION_HEAD => 'Return to Owner',
+            $decision->step_key === self::STEP_MCC_APPROVAL => 'Returned',
+            default => 'Corrections needed',
+        };
 
         return [
             'decision_type' => $decision->decision_type,
-            'label' => $decision->decision_type === 'rejected' ? 'Returned / Rejected' : 'Corrections needed',
+            'label' => $label,
             'step_no' => $step['number'] ?? null,
             'step_label' => $step['label'] ?? null,
             'reason' => $decision->comment,
