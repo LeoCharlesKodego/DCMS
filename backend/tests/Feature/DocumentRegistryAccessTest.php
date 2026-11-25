@@ -9,6 +9,7 @@ use App\Models\Institution;
 use App\Models\OrganizationalUnit;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\DocumentWorkflowService;
 use Database\Seeders\OnpRolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Session\Middleware\AuthenticateSession;
@@ -92,6 +93,62 @@ class DocumentRegistryAccessTest extends TestCase
 
         $this->actingAs($systemAdministrator)->getJson('/api/documents')->assertForbidden();
         $this->actingAs($ordinaryUser)->getJson('/api/documents')->assertForbidden();
+    }
+
+    public function test_retired_review_roles_can_view_the_register_but_cannot_record_any_workflow_decision(): void
+    {
+        $this->seed(OnpRolePermissionSeeder::class);
+        $unit = OrganizationalUnit::query()->create(['name' => 'Boundary Unit', 'unit_type' => 'service', 'is_active' => true]);
+        $document = $this->releasedDocumentWithDistribution($unit);
+        $steps = [
+            ['step' => DocumentWorkflowService::STEP_DIVISION_HEAD, 'status' => 'submitted', 'decision' => 'reviewed'],
+            ['step' => DocumentWorkflowService::STEP_KMT_VERIFICATION, 'status' => 'in_review', 'decision' => 'verified'],
+            ['step' => DocumentWorkflowService::STEP_MCC_APPROVAL, 'status' => 'ready_for_approval', 'decision' => 'approved'],
+        ];
+        $sequence = 2;
+
+        foreach (['QMR', 'DEPARTMENT_HEAD', 'SERVICE_CHIEF'] as $roleCode) {
+            $user = $this->userForRole($roleCode, $roleCode.' boundary viewer', $unit->id);
+
+            // These roles keep register read access; only their workflow authority was retired.
+            $this->actingAs($user)->getJson('/api/documents')
+                ->assertOk()
+                ->assertJsonPath('data.0.id', $document->id);
+
+            foreach ($steps as $step) {
+                $version = $document->versions()->create([
+                    'sequence_no' => $sequence,
+                    'revision_label' => '1.'.$sequence++,
+                    'status' => $step['status'],
+                    'workflow_step' => $step['step'],
+                    'workflow_pass_no' => 1,
+                    'created_by_user_id' => $document->created_by_user_id,
+                ]);
+
+                $this->actingAs($user)
+                    ->postJson("/api/documents/{$document->id}/versions/{$version->id}/workflow-decisions", [
+                        'decision_type' => $step['decision'],
+                        'comment' => 'Retired review role attempt.',
+                    ])
+                    ->assertForbidden();
+            }
+
+            $awaitingRelease = $document->versions()->create([
+                'sequence_no' => $sequence,
+                'revision_label' => '1.'.$sequence++,
+                'status' => 'approved',
+                'effective_date' => Institution::localDate(),
+                'workflow_step' => DocumentWorkflowService::STEP_KMT_RELEASE,
+                'workflow_pass_no' => 1,
+                'created_by_user_id' => $document->created_by_user_id,
+            ]);
+
+            $this->actingAs($user)
+                ->postJson("/api/documents/{$document->id}/versions/{$awaitingRelease->id}/actions", ['action' => 'release'])
+                ->assertForbidden();
+        }
+
+        $this->assertDatabaseCount('document_workflow_decisions', 0);
     }
 
     private function releasedDocumentWithDistribution(OrganizationalUnit $unit): Document
