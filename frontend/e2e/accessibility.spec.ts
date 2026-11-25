@@ -108,7 +108,7 @@ const screens = [
   'Overview',
   'My tasks',
   'Document registry',
-  'Review & approval',
+  'Approval workflow',
   'Distribution',
   'Document migration',
   'External references',
@@ -117,7 +117,6 @@ const screens = [
   'Institution setup',
   'Users & access',
   'Document types & categories',
-  'Workflow configuration',
 ]
 
 test('every signed-in screen has no automated accessibility violations', async ({ page }) => {

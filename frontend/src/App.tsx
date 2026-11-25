@@ -4,7 +4,6 @@ import DocumentConfiguration from './DocumentConfiguration'
 import DocumentRegistry from './DocumentRegistry'
 import UserAdministration from './UserAdministration'
 import InstitutionConfiguration from './InstitutionConfiguration'
-import WorkflowConfiguration from './WorkflowConfiguration'
 import DistributionInbox from './DistributionInbox'
 import DocumentMigration from './DocumentMigration'
 import ExternalReferences from './ExternalReferences'
@@ -36,7 +35,6 @@ type PageId =
   | 'reports'
   | 'organization'
   | 'access'
-  | 'settings'
   | 'document-configuration'
 
 type NavItem = {
@@ -49,7 +47,7 @@ const mainNavigation: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
   { id: 'tasks', label: 'My tasks', icon: 'inbox' },
   { id: 'registry', label: 'Document registry', icon: 'files' },
-  { id: 'workflows', label: 'Review & approval', icon: 'check' },
+  { id: 'workflows', label: 'Approval workflow', icon: 'check' },
   { id: 'distribution', label: 'Distribution', icon: 'send' },
   { id: 'migration', label: 'Document migration', icon: 'upload' },
   { id: 'external-references', label: 'External references', icon: 'files' },
@@ -61,14 +59,13 @@ const adminNavigation: NavItem[] = [
   { id: 'organization', label: 'Institution setup', icon: 'building' },
   { id: 'access', label: 'Users & access', icon: 'users' },
   { id: 'document-configuration', label: 'Document types & categories', icon: 'files' },
-  { id: 'settings', label: 'Workflow configuration', icon: 'sliders' },
 ]
 
 const pageTitles: Record<PageId, string> = {
   overview: 'Overview',
   tasks: 'My tasks',
   registry: 'Document registry',
-  workflows: 'Review & approval',
+  workflows: 'Approval workflow',
   distribution: 'Distribution',
   migration: 'Document migration',
   'external-references': 'External references',
@@ -76,7 +73,6 @@ const pageTitles: Record<PageId, string> = {
   reports: 'Reports & audit',
   organization: 'Institution setup',
   access: 'Users & access',
-  settings: 'Workflow configuration',
   'document-configuration': 'Document types & categories',
 }
 
@@ -134,7 +130,7 @@ function App() {
   const [dashboardState, setDashboardState] = useState<'loading' | 'ready' | 'error'>('loading')
   const pageTitle = pageTitles[activePage]
   const permissions = new Set(authUser?.permissions ?? [])
-  const canSeeTasks = ['document.create_revise', 'document.submission.verify', 'document.review.division_head', 'document.review.verify', 'document.master_copy.approve.manual_sop_guideline', 'records.manage'].some((permission) => permissions.has(permission))
+  const canSeeTasks = ['document.create_revise', 'document.submission.verify', 'document.review.division_head', 'document.master_copy.approve.manual_sop_guideline', 'document.release.registered', 'records.manage'].some((permission) => permissions.has(permission))
   const visibleMainNavigation = mainNavigation.filter((item) => {
     if (item.id === 'overview') return true
     if (item.id === 'tasks' || item.id === 'workflows') return canSeeTasks
@@ -488,7 +484,7 @@ function App() {
             </div>
           </section>
 
-          {activePage === 'registry' && !permissions.has('document.registry.view') ? <section className="panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section> : visibleMainNavigation.some((item) => item.id === activePage) && (activePage === 'registry' || activePage === 'tasks' || activePage === 'workflows') ? <DocumentRegistry view={activePage === 'workflows' ? 'workflows' : activePage === 'tasks' ? 'tasks' : 'registry'} /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'distribution' ? <DistributionInbox /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'migration' ? <DocumentMigration /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'external-references' ? <ExternalReferences /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'records' ? <OperationalRecords /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'reports' ? <ReportsDashboard /> : activePage === 'organization' && authUser.is_system_admin ? <InstitutionConfiguration /> : activePage === 'access' && authUser.is_system_admin ? <UserAdministration /> : activePage === 'document-configuration' && authUser.is_system_admin ? <DocumentConfiguration /> : activePage === 'settings' && authUser.is_system_admin ? <WorkflowConfiguration /> : activePage === 'overview' ? (
+          {activePage === 'registry' && !permissions.has('document.registry.view') ? <section className="panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section> : visibleMainNavigation.some((item) => item.id === activePage) && (activePage === 'registry' || activePage === 'tasks' || activePage === 'workflows') ? <DocumentRegistry view={activePage === 'workflows' ? 'workflows' : activePage === 'tasks' ? 'tasks' : 'registry'} /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'distribution' ? <DistributionInbox /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'migration' ? <DocumentMigration /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'external-references' ? <ExternalReferences /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'records' ? <OperationalRecords /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'reports' ? <ReportsDashboard /> : activePage === 'organization' && authUser.is_system_admin ? <InstitutionConfiguration /> : activePage === 'access' && authUser.is_system_admin ? <UserAdministration /> : activePage === 'document-configuration' && authUser.is_system_admin ? <DocumentConfiguration /> : activePage === 'overview' ? (
             <>
               <section className="summary-strip" aria-labelledby="summary-strip-heading" aria-busy={dashboardState === 'loading'}>
                 <h2 className="sr-only" id="summary-strip-heading">Summary for your role</h2>
@@ -533,8 +529,8 @@ function App() {
                     <button className="setup-step" type="button" onClick={() => navigate('access')}>
                       <span className="step-number">02</span><span className="step-copy"><strong>Set up roles and access</strong><small>Assign people within their proper scope</small></span><Icon name="chevron" size={16} />
                     </button>
-                    <button className="setup-step" type="button" onClick={() => navigate('settings')}>
-                      <span className="step-number">03</span><span className="step-copy"><strong>Define approval workflows</strong><small>Configure reviewers and authorities</small></span><Icon name="chevron" size={16} />
+                    <button className="setup-step" type="button" onClick={() => navigate('document-configuration')}>
+                      <span className="step-number">03</span><span className="step-copy"><strong>Set up document types</strong><small>Manage type labels and categories</small></span><Icon name="chevron" size={16} />
                     </button>
                   </div>
                   <button className="setup-footer" type="button" onClick={() => navigate('organization')}>Continue setup <Icon name="chevron" size={15} /></button>

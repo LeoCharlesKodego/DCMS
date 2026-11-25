@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { seedSampleDocuments } from './support/credentials'
+import { localCredentials, seedSampleDocuments } from './support/credentials'
 import { signIn, watchConsole } from './support/session'
 
 const screenshots = resolve(dirname(fileURLToPath(import.meta.url)), 'screenshots')
@@ -60,6 +60,30 @@ async function openDetails(page: Page, title: string) {
   await expect(detail).toBeVisible()
 
   return detail
+}
+
+const SAMPLE_PASSWORD = 'LocalDemo!2026'
+const DIVISION_HEAD = 'division.head@example.test'
+
+async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
+  await page.goto('/')
+  const signOut = page.getByRole('button', { name: 'Sign out' })
+  const emailField = page.getByLabel('Email')
+  await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
+  if (await signOut.isVisible()) {
+    await signOut.click()
+    await expect(emailField).toBeVisible()
+  }
+  await emailField.fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+}
+
+async function openRegistryAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
+  await signInAs(page, email, password)
+  await page.getByRole('button', { name: 'Document registry' }).click()
+  await expect(page.getByRole('table', { name: /Document control register/ })).toBeVisible()
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -139,31 +163,41 @@ test('uploading a first draft from the detail row saves a version and updates th
   expect(problems).toEqual([])
 })
 
-test('a workflow decision refuses an empty reason and succeeds with one', async ({ page }) => {
-  test.setTimeout(120_000)
+test('a version returned by the Division Head shows its reason to the owner', async ({ page }) => {
+  test.setTimeout(180_000)
   const problems = watchConsole(page, { ignoreStatuses: [422] })
-  await openRegistry(page)
-  const detail = await openDetails(page, 'Sample — Returned procedure')
+  const { email, password } = localCredentials()
 
+  await openRegistryAs(page, email, password)
+  let detail = await openDetails(page, 'Sample — Returned procedure')
   await expect(detail.getByText('Returned for revision', { exact: true }).first()).toBeVisible()
   await detail.getByRole('button', { name: 'submit', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recorded submit for revision')
-  await expect(detail.getByText('Submitted', { exact: true }).first()).toBeVisible()
+  await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')
 
-  const task = detail.locator('form').filter({ has: page.getByRole('button', { name: 'Approve' }) }).first()
-  await expect(task).toBeVisible()
-  await task.getByRole('button', { name: 'Approve' }).click()
+  // Step 2: the owning Division Head. The progress strip names the current step and
+  // an empty correction reason is refused on the field before any request is sent.
+  await openRegistryAs(page, DIVISION_HEAD)
+  detail = await openDetails(page, 'Sample — Returned procedure')
+  const progress = detail.getByRole('region', { name: /Approval workflow progress/ }).first()
+  await expect(progress.locator('li[aria-current="step"]')).toContainText('Division Head review')
+  const form = detail.locator('form').filter({ has: page.getByRole('button', { name: 'Corrections needed' }) }).first()
+  await form.getByRole('button', { name: 'Corrections needed' }).click()
+  await expect(form.locator('.field-error')).toContainText('A reason is required')
+  const reason = 'Fictional browser test: section 2 must show the assigned code.'
+  await form.locator('textarea[name="comment"]').fill(reason)
+  await form.getByRole('button', { name: 'Corrections needed' }).click()
+  await expect(page.getByRole('status')).toContainText('Recorded Corrections needed')
 
-  // The server requires a recorded reason for the manual and not-checked findings.
-  const alert = page.getByRole('alert')
-  await expect(alert).toContainText('reason')
-  await expect(detail.getByText('In review', { exact: true }).first()).toBeHidden()
+  // The owner sees the written reason and the step that returned the version.
+  await openRegistryAs(page, email, password)
+  detail = await openDetails(page, 'Sample — Returned procedure')
+  const returned = detail.locator('.return-reason')
+  await expect(returned.getByRole('heading', { name: 'Corrections needed' })).toBeVisible()
+  await expect(returned).toContainText(reason)
+  await expect(returned).toContainText('Division Head review')
+  await expect(detail.getByRole('button', { name: 'submit', exact: true })).toBeVisible()
 
-  await task.locator('textarea[name="comment"]').fill('Fictional browser test: warnings reviewed against the sample file.')
-  await task.getByRole('button', { name: 'Approve' }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded verified')
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(detail.getByText('In review', { exact: true }).first()).toBeVisible()
   expect(problems).toEqual([])
 })
 

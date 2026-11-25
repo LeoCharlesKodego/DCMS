@@ -593,6 +593,18 @@ h1 em { color: var(--seal); font-weight: 500; }
 .decision-form textarea { width: 100%; min-inline-size: 0; }
 .decision-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .decision-reason { color: var(--ink-muted); }
+.workflow-progress { display: grid; gap: var(--space-2); width: 100%; }
+.workflow-progress-meta { margin: 0; color: var(--ink-muted); font-size: var(--text-xs); }
+.workflow-progress ol { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.workflow-progress li { display: grid; gap: 2px; flex: 1 1 120px; min-inline-size: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--ink-muted); font-size: var(--text-xs); }
+.workflow-progress li.is-done { border-color: var(--success); color: var(--ink); }
+.workflow-progress li.is-current { border-color: var(--seal); background: var(--surface); color: var(--ink); font-weight: 650; }
+.workflow-step-number { font-variant-numeric: tabular-nums; font-weight: 700; }
+.workflow-progress li small { color: var(--pending); font-size: var(--text-xs); font-weight: 650; }
+.return-reason { border-inline-start: 3px solid var(--danger); }
+.return-reason h4 { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
+.return-reason p { margin: 0; }
+.return-reason small { color: var(--ink-muted); font-size: var(--text-xs); }
 .audit-timeline { display: grid; }
 .audit-event { display: grid; grid-template-columns: var(--space-3) minmax(0, 1fr) auto; gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-1); border-bottom: var(--hairline) solid var(--rule); }
 .audit-event:last-child { border-bottom: 0; }

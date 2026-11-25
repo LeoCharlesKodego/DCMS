@@ -133,6 +133,43 @@ class DocumentWorkflowService
             : 'This step is waiting for '.$step['waiting_on'].'.';
     }
 
+    /**
+     * The reason recorded for the most recent return or rejection, shown to the
+     * document owner when a version comes back. Null while the version is in flow.
+     *
+     * @return array{decision_type: string, label: string, step_no: int|null, step_label: string|null, reason: string|null, decided_at: string|null, actor: string|null}|null
+     */
+    public function returnReasonFor(DocumentVersion $version): ?array
+    {
+        if ($version->status !== 'returned_for_revision') {
+            return null;
+        }
+
+        $decision = DocumentWorkflowDecision::query()
+            ->with('actor:id,name')
+            ->where('document_version_id', $version->id)
+            ->whereIn('decision_type', ['returned_for_revision', 'rejected'])
+            ->orderByDesc('decided_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($decision === null) {
+            return null;
+        }
+
+        $step = self::STEPS[$decision->step_key] ?? null;
+
+        return [
+            'decision_type' => $decision->decision_type,
+            'label' => $decision->decision_type === 'rejected' ? 'Returned / Rejected' : 'Corrections needed',
+            'step_no' => $step['number'] ?? null,
+            'step_label' => $step['label'] ?? null,
+            'reason' => $decision->comment,
+            'decided_at' => $decision->decided_at?->toISOString(),
+            'actor' => $decision->actor?->name,
+        ];
+    }
+
     /** Starts step 2, or opens the next pass after a return. */
     public function begin(DocumentVersion $version, Document $document, User $actor): void
     {

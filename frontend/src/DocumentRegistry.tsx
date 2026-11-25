@@ -12,8 +12,9 @@ type DocumentRow = {
 type VersionRow = {
   id: number; revision_label: string; status: string; change_summary: string | null; proposed_effective_date: string | null; effective_date: string | null
   created_at: string | null; available_actions: string[]; lifecycle_note: string | null; files: { id: number; original_filename: string; media_type: string; byte_size: number; sha256: string; uploaded_at: string | null; is_current: boolean; validation_runs?: { run_number: number; status: string; code_source: string | null; extracted_code: string | null; findings: { rule: string; result: string; detail?: unknown }[] }[] }[]
-  workflow_tasks: { id: number; stage_name: string; action_type: string; role: string; organizational_unit: string | null; decisions: string[] }[]
+  workflow: { step: string | null; step_no: number | null; label: string | null; action_type: string | null; decisions: string[]; can_decide: boolean; waiting_on: string | null; pass_no: number; completed: boolean }
   decision_reason?: string | null
+  return_reason: { decision_type: string; label: string; step_no: number | null; step_label: string | null; reason: string | null; decided_at: string | null; actor: string | null } | null
   distributions: { id: number; issued_at: string | null; issued_by: string | null; targets: string[]; recipients: { id: number; user_id: number; name: string; acknowledgment_required: boolean; status: string; due_at: string | null; acknowledged_at: string | null; acknowledged_by: string | null; can_acknowledge: boolean; can_exempt: boolean }[] }[]
 }
 type Option = { id: number; name: string; unit_type?: string; parent_service_id?: number; code?: string; source_group?: string }
@@ -37,10 +38,10 @@ const VIEW_COPY: Record<RegistryView, { loading: string; heading: string; descri
   },
   workflows: {
     loading: 'Loading review tasks…',
-    heading: 'Review & approval',
-    description: 'Documents with workflow decisions waiting for your active role and unit scope.',
+    heading: 'Approval workflow',
+    description: 'Documents waiting for your decision in the fixed five-step approval workflow.',
     empty: 'No workflow decisions are waiting for your role.',
-    caption: 'Review and approval — documents with workflow decisions waiting for your active role and unit scope.',
+    caption: 'Approval workflow — documents waiting for your decision in the fixed five-step approval workflow.',
   },
   tasks: {
     loading: 'Loading your tasks…',
@@ -50,6 +51,25 @@ const VIEW_COPY: Record<RegistryView, { loading: string; heading: string; descri
     caption: 'My tasks — documents with a workflow decision or lifecycle action waiting for your active role and unit scope.',
   },
 }
+
+const WORKFLOW_STEPS = [
+  { number: 1, label: 'Process Owner submission' },
+  { number: 2, label: 'Division Head review' },
+  { number: 3, label: 'KMT verification' },
+  { number: 4, label: 'MCC approval' },
+  { number: 5, label: 'KMT release' },
+]
+
+/** The decision wording the ONP flow diagram uses, kept out of the component bodies. */
+const DECISION_LABELS: Record<string, string> = {
+  reviewed: 'Accepted',
+  verified: 'Accepted',
+  approved: 'Approved',
+  returned_for_revision: 'Corrections needed',
+  rejected: 'Returned / Rejected',
+}
+
+const NEGATIVE_DECISIONS = new Set(['returned_for_revision', 'rejected'])
 
 export default function DocumentRegistry({ view = 'registry' }: { view?: RegistryView }) {
   const copy = VIEW_COPY[view]
@@ -63,7 +83,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
   const [busy, setBusy] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [accessDenied, setAccessDenied] = useState(false)
-  const [decisionError, setDecisionError] = useState<{ taskId: number; message: string } | null>(null)
+  const [decisionError, setDecisionError] = useState<{ versionId: number; message: string } | null>(null)
   const [titleSizePt, setTitleSizePt] = useState<number | null>(null)
   const [titleSettingHistory, setTitleSettingHistory] = useState<{ old_value: string | null; new_value: string; changed_by: string; changed_at: string }[]>([])
 
@@ -214,22 +234,23 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     finally { setBusy(false) }
   }
 
-  async function workflowDecision(event: FormEvent<HTMLFormElement>, document: DocumentRow, version: VersionRow, taskId: number) {
+  async function workflowDecision(event: FormEvent<HTMLFormElement>, document: DocumentRow, version: VersionRow) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('')
     const form = new FormData(event.currentTarget)
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
     const decisionType = submitter?.value ?? ''
     setDecisionError(null)
     const comment = String(form.get('comment') ?? '').trim()
-    if (decisionType === 'returned_for_revision' && !comment) {
-      setDecisionError({ taskId, message: 'A return reason is required.' })
-      setError('A return reason is required.')
+    if (NEGATIVE_DECISIONS.has(decisionType) && !comment) {
+      const message = `A reason is required for ${(DECISION_LABELS[decisionType] ?? decisionType).toLowerCase()}.`
+      setDecisionError({ versionId: version.id, message })
+      setError(message)
       setBusy(false)
       return
     }
     try {
-      await authRequest(`/workflow-tasks/${taskId}/decisions`, 'POST', { decision_type: decisionType, comment: comment || null })
-      await refresh(); setNotice(`Recorded ${decisionType.replaceAll('_', ' ')} for revision ${version.revision_label} of ${document.title}.`)
+      await authRequest(`/documents/${document.id}/versions/${version.id}/workflow-decisions`, 'POST', { decision_type: decisionType, comment: comment || null })
+      await refresh(); setNotice(`Recorded ${DECISION_LABELS[decisionType] ?? decisionType.replaceAll('_', ' ')} for revision ${version.revision_label} of ${document.title}.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not record the workflow decision.') }
     finally { setBusy(false) }
   }
@@ -274,11 +295,14 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const isRegister = view === 'registry'
   if (accessDenied) return <section className="panel registry-panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section>
+  // A document belongs on the review screen when the viewer can decide the current
+  // step or confirm release. Release is step 5 of the same workflow, not a decision.
+  const openForViewer = (version: VersionRow) => version.workflow.can_decide || version.available_actions.includes('release')
   const rows = view === 'workflows'
-    ? (registry?.data.filter((document) => document.versions.some((version) => version.workflow_tasks.length > 0)) ?? [])
+    ? (registry?.data.filter((document) => document.versions.some(openForViewer)) ?? [])
     : view === 'tasks'
       // A task is either a decision offered here or a lifecycle action the viewer can record.
-      ? (registry?.data.filter((document) => document.versions.some((version) => version.workflow_tasks.length > 0 || version.available_actions.length > 0)) ?? [])
+      ? (registry?.data.filter((document) => document.versions.some((version) => openForViewer(version) || version.available_actions.length > 0)) ?? [])
       : (registry?.data ?? [])
 
   if (!registry && !error) return <section className="panel registry-panel" aria-busy="true"><p>{copy.loading}</p></section>
@@ -301,28 +325,30 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
         <small>{version.effective_date ? `Effective ${version.effective_date}` : 'No effective date recorded'}</small>
         {version.change_summary && <p>{version.change_summary}</p>}
         {version.lifecycle_note && <small className="lifecycle-note">{version.lifecycle_note}</small>}
+        {(version.workflow.step_no !== null || version.status === 'returned_for_revision') && <WorkflowProgress version={version} />}
+        {version.return_reason && <section className="panel return-reason" aria-labelledby={`return-${version.id}`}>
+          <h4 id={`return-${version.id}`}>{version.return_reason.label}</h4>
+          <p>{version.return_reason.reason ?? 'No reason was recorded.'}</p>
+          <small>{version.return_reason.step_label ? `${version.return_reason.step_label} · ` : ''}{version.return_reason.actor ?? 'Recorded'}{version.return_reason.decided_at ? ` · ${new Date(version.return_reason.decided_at).toLocaleString()}` : ''} · Revise the file and submit this version again.</small>
+        </section>}
 
         {(() => {
-          const decisionVersions = document.versions.filter((item) => item.workflow_tasks.length > 0 || item.decision_reason)
+          const decisionVersions = document.versions.filter((item) => item.workflow.can_decide || item.decision_reason)
           if (!decisionVersions.length) return null
           return <section className="panel decision-panel" aria-labelledby={`decision-${document.id}`}>
-            <div className="panel-heading"><div><h2 id={`decision-${document.id}`}>Your decision</h2><p>Approval steps waiting for your active role and unit scope.</p></div></div>
+            <div className="panel-heading"><div><h2 id={`decision-${document.id}`}>Your decision</h2><p>Steps 2 to 4 of the fixed approval workflow, when your active role and unit scope allow a decision.</p></div></div>
             {decisionVersions.map((decisionVersion) => {
-              const task = decisionVersion.workflow_tasks[0]
-              if (!task) {
+              const state = decisionVersion.workflow
+              if (!state.can_decide || !state.decisions.length) {
                 return <p className="decision-reason" key={decisionVersion.id}>{decisionVersion.decision_reason ?? 'No approval decision is waiting for you on this document.'}</p>
               }
-              const approveDecision = task.decisions.find((decision) => decision !== 'returned_for_revision') ?? 'approved'
-              return <form key={decisionVersion.id} className="decision-form" onSubmit={(event) => workflowDecision(event, document, decisionVersion, task.id)}>
-                <p><strong>{task.stage_name}</strong> is waiting for you on revision {decisionVersion.revision_label}.</p>
-                <small>{task.action_type.replaceAll('_', ' ')} · {task.role}{task.organizational_unit ? ` · ${task.organizational_unit}` : ' · Institution scope'}</small>
-                <label>Reason<textarea name="comment" rows={3} maxLength={4000} placeholder="Write a reason if you are returning this document" aria-invalid={decisionError?.taskId === task.id ? true : undefined} aria-describedby={decisionError?.taskId === task.id ? `task-${task.id}-help task-${task.id}-error` : `task-${task.id}-help`} /></label>
-                <p className="form-hint" id={`task-${task.id}-help`}>A written reason is required to return this document.</p>
-                {decisionError?.taskId === task.id && <p className="field-error" id={`task-${task.id}-error`} role="alert">{decisionError.message}</p>}
-                <div className="decision-actions">
-                  <button className="button button-primary" type="submit" name="decision_type" value={approveDecision} disabled={busy}>{busy ? 'Recording…' : 'Approve'}</button>
-                  <button className="button button-secondary" type="submit" name="decision_type" value="returned_for_revision" disabled={busy}>{busy ? 'Returning…' : 'Return for revision'}</button>
-                </div>
+              return <form key={decisionVersion.id} className="decision-form" onSubmit={(event) => workflowDecision(event, document, decisionVersion)}>
+                <p><strong>{state.label}</strong> is waiting for you on revision {decisionVersion.revision_label}.</p>
+                <small>{state.waiting_on}{state.pass_no > 1 ? ` · Review pass ${state.pass_no}` : ''}</small>
+                <label>Reason<textarea name="comment" rows={3} maxLength={4000} placeholder="Write the reason when correcting or rejecting this version" aria-invalid={decisionError?.versionId === decisionVersion.id ? true : undefined} aria-describedby={decisionError?.versionId === decisionVersion.id ? `decision-${decisionVersion.id}-help decision-${decisionVersion.id}-error` : `decision-${decisionVersion.id}-help`} /></label>
+                <p className="form-hint" id={`decision-${decisionVersion.id}-help`}>A written reason is required for {DECISION_LABELS.returned_for_revision} and {DECISION_LABELS.rejected}.</p>
+                {decisionError?.versionId === decisionVersion.id && <p className="field-error" id={`decision-${decisionVersion.id}-error`} role="alert">{decisionError.message}</p>}
+                <div className="decision-actions">{state.decisions.map((decision) => <button key={decision} className={`button ${NEGATIVE_DECISIONS.has(decision) ? 'button-secondary' : 'button-primary'}`} type="submit" name="decision_type" value={decision} disabled={busy}>{busy ? 'Recording…' : DECISION_LABELS[decision] ?? readableStatus(decision)}</button>)}</div>
               </form>
             })}
           </section>
@@ -414,6 +440,25 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
       <div className="registry-table-wrap"><table className="registry-table"><thead><tr><th>Base code</th><th>Components</th><th>Document</th><th>Requested</th><th>Assigned by / date</th></tr></thead><tbody>{masterEntries.map((entry) => <tr key={entry.id}><td><strong>{entry.base_code}</strong><small>Rev {entry.document.current_revision_label}</small></td><td>{[entry.service_component, entry.section_component, entry.unit_component, entry.document_type_component].filter(Boolean).map((item) => item!.code).join(' / ')}</td><td>{entry.document.title}<small>{entry.document.owning_unit.name}</small></td><td>{new Date(entry.requested_at).toLocaleDateString()}</td><td>{entry.assigned_by.name}<small>{new Date(entry.assigned_at).toLocaleDateString()}</small></td></tr>)}</tbody></table></div>
     </section>}
   </div>
+}
+
+/** The fixed five-step chain, with the step this version is waiting on highlighted. */
+function WorkflowProgress({ version }: { version: VersionRow }) {
+  const current = version.workflow.step_no
+
+  return <section className="workflow-progress" aria-label={`Approval workflow progress, pass ${version.workflow.pass_no}`}>
+    <p className="workflow-progress-meta">{version.workflow.pass_no > 1 ? `Review pass ${version.workflow.pass_no}` : 'First review pass'}{version.workflow.label ? ` · Current step: ${version.workflow.label}` : version.status === 'returned_for_revision' ? ' · Returned to the Process Owner' : ''}</p>
+    <ol>
+      {WORKFLOW_STEPS.map((step) => {
+        const state = current === null ? '' : step.number < current ? 'is-done' : step.number === current ? 'is-current' : ''
+        return <li key={step.number} className={state} aria-current={step.number === current ? 'step' : undefined}>
+          <span className="workflow-step-number">{step.number}</span>
+          <span className="workflow-step-label">{step.label}</span>
+          {step.number === current && <small>Current step</small>}
+        </li>
+      })}
+    </ol>
+  </section>
 }
 
 function fieldError(errors: Record<string, string>, name: string) {

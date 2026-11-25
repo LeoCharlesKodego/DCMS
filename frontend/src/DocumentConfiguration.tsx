@@ -7,7 +7,6 @@ type DocumentType = {
   name: string
   description: string | null
   is_active: boolean
-  approval_flow_profile: 'source_defined' | 'phase4b_manual_sop_guideline' | 'deferred'
 }
 
 type DocumentCategory = {
@@ -23,7 +22,6 @@ type TypeForm = {
   name: string
   description: string
   is_active: boolean
-  approval_flow_profile: 'source_defined' | 'phase4b_manual_sop_guideline' | 'deferred'
 }
 
 type CategoryForm = {
@@ -32,9 +30,7 @@ type CategoryForm = {
   description: string
   is_active: boolean
 }
-type SettingHistory = { key: string; old_value: string | null; new_value: string; changed_by: string; changed_at: string }
-
-const emptyType: TypeForm = { code: '', name: '', description: '', is_active: true, approval_flow_profile: 'source_defined' }
+const emptyType: TypeForm = { code: '', name: '', description: '', is_active: true }
 const emptyCategory: CategoryForm = { parent_id: '', name: '', description: '', is_active: true }
 
 function categoryDepth(category: DocumentCategory, categories: DocumentCategory[]): number {
@@ -84,8 +80,6 @@ export default function DocumentConfiguration() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [sameKmtVerifyRelease, setSameKmtVerifyRelease] = useState(false)
-  const [settingHistory, setSettingHistory] = useState<SettingHistory[]>([])
   const categoryTree = orderedCategories(categories)
 
   async function refresh() {
@@ -102,14 +96,11 @@ export default function DocumentConfiguration() {
     Promise.all([
       authRequest('/configuration/document-types'),
       authRequest('/configuration/document-categories'),
-      authRequest('/configuration/phase4b-settings'),
     ])
-      .then(([typeResult, categoryResult, phaseSettings]) => {
+      .then(([typeResult, categoryResult]) => {
         if (active) {
           setTypes(typeResult.data)
           setCategories(categoryResult.data)
-          setSameKmtVerifyRelease(phaseSettings.same_kmt_verify_release)
-          setSettingHistory(phaseSettings.history ?? [])
         }
       })
       .catch((requestError: unknown) => {
@@ -119,18 +110,6 @@ export default function DocumentConfiguration() {
 
     return () => { active = false }
   }, [])
-
-  async function saveSameAccountSetting() {
-    setSaving(true); setError(''); setNotice('')
-    try {
-      const result = await authRequest('/admin/settings/same-kmt-verify-release', 'PUT', { enabled: sameKmtVerifyRelease })
-      setSameKmtVerifyRelease(result.same_kmt_verify_release)
-      const settings = await authRequest('/configuration/phase4b-settings')
-      setSettingHistory(settings.history ?? [])
-      setNotice('Same-account KMT verify/release setting saved and logged.')
-    } catch (requestError) { setError(requestError instanceof Error ? requestError.message : 'Could not save the KMT separation setting.') }
-    finally { setSaving(false) }
-  }
 
   async function saveType(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -144,7 +123,6 @@ export default function DocumentConfiguration() {
         name: typeForm.name,
         description: typeForm.description === '' ? null : typeForm.description,
         is_active: typeForm.is_active,
-        approval_flow_profile: typeForm.approval_flow_profile,
       }
       await authRequest(
         editingTypeId === null ? '/configuration/document-types' : `/configuration/document-types/${editingTypeId}`,
@@ -199,8 +177,6 @@ export default function DocumentConfiguration() {
         <p className="document-config-note">Document type codes are stored as entered. Code rules and uniqueness remain open under D-019; no ONP codes are preloaded.</p>
       </div>
 
-      <section className="panel config-panel"><div className="panel-heading"><div><h2>KMT verify and release separation</h2><p>Default is OFF. Changes record the administrator and timestamp.</p></div></div><label className="config-checkbox"><input type="checkbox" checked={sameKmtVerifyRelease} onChange={(event) => setSameKmtVerifyRelease(event.target.checked)} /> Allow one KMT account to verify and release the same document</label><button className="button button-secondary" type="button" disabled={saving} onClick={() => void saveSameAccountSetting()}>Save setting</button><details><summary>Setting version history</summary><ul>{settingHistory.filter((entry) => entry.key === 'same_kmt_verify_release').map((entry, index) => <li key={`${entry.changed_at}-${index}`}>{entry.old_value ?? 'unset'} → {entry.new_value === '1' ? 'ON' : 'OFF'} · {entry.changed_by} · {new Date(entry.changed_at).toLocaleString()}</li>)}</ul></details></section>
-
       {error && <p className="auth-error config-message" role="alert">{error}</p>}
       {notice && <p className="config-success" role="status">{notice}</p>}
       {loading ? <p className="config-loading">Loading document configuration…</p> : (
@@ -214,20 +190,14 @@ export default function DocumentConfiguration() {
               <input className="auth-input" id="type-code" value={typeForm.code} onChange={(event) => setTypeForm({ ...typeForm, code: event.target.value })} maxLength={255} autoComplete="off" spellCheck={false} />
               <label className="auth-label" htmlFor="type-description">Description</label>
               <textarea className="auth-input config-textarea" id="type-description" value={typeForm.description} onChange={(event) => setTypeForm({ ...typeForm, description: event.target.value })} maxLength={2000} />
-              <label className="auth-label" htmlFor="type-flow">Approval flow profile</label>
-              <select className="auth-input" id="type-flow" value={typeForm.approval_flow_profile} onChange={(event) => setTypeForm({ ...typeForm, approval_flow_profile: event.target.value as TypeForm['approval_flow_profile'] })}>
-                <option value="source_defined">Source-defined review chain</option>
-                <option value="phase4b_manual_sop_guideline">Phase 4B manual / SOP / guideline</option>
-                <option value="deferred">Deferred pending routing decision</option>
-              </select>
               <label className="config-checkbox"><input type="checkbox" checked={typeForm.is_active} onChange={(event) => setTypeForm({ ...typeForm, is_active: event.target.checked })} /> Active</label>
               <div className="config-form-actions"><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingTypeId === null ? 'Add type' : 'Save type'}</button>{editingTypeId !== null && <button className="button button-secondary" type="button" onClick={() => { setEditingTypeId(null); setTypeForm(emptyType) }}>Cancel</button>}</div>
             </form>
             <div className="config-list" aria-label="Configured document types">
               {types.length === 0 ? <p className="config-empty">No document types configured.</p> : types.map((type) => (
                 <div className="config-row" key={type.id}>
-                  <div className="config-row-copy"><strong>{type.name}</strong><span>{type.code || 'No code recorded'} · {type.approval_flow_profile.replaceAll('_', ' ')} · {type.is_active ? 'Active' : 'Inactive'}</span></div>
-                  <button className="config-edit" type="button" onClick={() => { setEditingTypeId(type.id); setTypeForm({ code: type.code ?? '', name: type.name, description: type.description ?? '', is_active: type.is_active, approval_flow_profile: type.approval_flow_profile ?? 'source_defined' }); setError(''); setNotice('') }}>Edit</button>
+                  <div className="config-row-copy"><strong>{type.name}</strong><span>{type.code || 'No code recorded'} · {type.is_active ? 'Active' : 'Inactive'}</span></div>
+                  <button className="config-edit" type="button" onClick={() => { setEditingTypeId(type.id); setTypeForm({ code: type.code ?? '', name: type.name, description: type.description ?? '', is_active: type.is_active }); setError(''); setNotice('') }}>Edit</button>
                 </div>
               ))}
             </div>

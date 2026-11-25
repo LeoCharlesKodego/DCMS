@@ -170,6 +170,7 @@ class DocumentRegistryController extends Controller
                 'lifecycle_note' => app(DocumentLifecycleService::class)->statusNote($version),
                 'workflow' => $workflow->stateFor($version, $viewer),
                 'decision_reason' => $workflow->decisionReasonFor($version, $viewer),
+                'return_reason' => $workflow->returnReasonFor($version),
                 'distributions' => $distributions->visibleFor($version, $viewer),
                 'files' => $version->files->map(fn ($file) => [
                     'id' => $file->id,

@@ -139,7 +139,7 @@ test('a distributed version can be acknowledged from the receipt inbox', async (
   expect(problems).toEqual([])
 })
 
-test('a draft is submitted, verified, reviewed, approved, dated, and released', async ({ page }) => {
+test('a draft is submitted, reviewed, verified, approved, dated, and released', async ({ page }) => {
   test.setTimeout(240_000)
   const problems = watchConsole(page, { ignoreStatuses: [422] })
   const { email: localEmail, password: localPassword } = localCredentials()
@@ -149,54 +149,53 @@ test('a draft is submitted, verified, reviewed, approved, dated, and released', 
   await signInAs(page, localEmail, localPassword)
   await openRegistry(page)
   let detail = await openDetails(page, 'Sample — Draft procedure')
-  await expect(detail.getByText('Draft', { exact: true }).first()).toBeVisible()
+  await expect(detail.locator('.version-head .stamp')).toHaveText('Draft')
   await detail.getByRole('button', { name: 'submit', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recorded submit for revision')
-  await expect(detail.getByText('Submitted', { exact: true }).first()).toBeVisible()
+  await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')
 
-  // KMT verification. An empty return reason is reported on the field before any
-  // request is sent; the verification itself then records the decision.
-  await signInAs(page, KMT)
-  await openRegistry(page)
-  detail = await openDetails(page, 'Sample — Draft procedure')
-  await expect(detail.getByRole('heading', { name: 'Your decision' })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Return for revision', exact: true })).toBeVisible()
-  const verifyForm = workflowTask(detail, 'Approve')
-  await expect(verifyForm).toBeVisible()
-  await verifyForm.getByRole('button', { name: 'Return for revision' }).click()
-  await expect(verifyForm.locator('.field-error')).toBeVisible()
-  await expect(verifyForm.locator('.field-error')).toContainText('return reason is required')
-  await expect(verifyForm.locator('textarea[name="comment"]')).toHaveAttribute('aria-invalid', 'true')
-  await expect(detail.getByText('Submitted', { exact: true }).first()).toBeVisible()
-  // The sample file carries findings KMT must resolve with a recorded reason.
-  await verifyForm.locator('textarea[name="comment"]').fill('Fictional browser test: warnings reviewed against the sample file.')
-  await verifyForm.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded verified')
-  await expect(detail.getByText('In review', { exact: true }).first()).toBeVisible()
-
-  // The owning Division Head review.
+  // Step 2, the owning Division Head. An empty correction reason is reported on the
+  // field before any request is sent; the review itself then records the decision.
   await signInAs(page, DIVISION_HEAD)
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Draft procedure')
   await expect(detail.getByRole('heading', { name: 'Your decision' })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Return for revision', exact: true })).toBeVisible()
-  await detail.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded reviewed')
+  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('Division Head review')
+  const reviewForm = workflowTask(detail, 'Accepted')
+  await expect(reviewForm).toBeVisible()
+  await expect(reviewForm.getByRole('button', { name: 'Corrections needed', exact: true })).toBeVisible()
+  await reviewForm.getByRole('button', { name: 'Corrections needed', exact: true }).click()
+  await expect(reviewForm.locator('.field-error')).toContainText('A reason is required')
+  await expect(reviewForm.locator('textarea[name="comment"]')).toHaveAttribute('aria-invalid', 'true')
+  await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')
+  await reviewForm.getByRole('button', { name: 'Accepted', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Recorded Accepted')
+  await expect(detail.locator('.version-head .stamp')).toHaveText('In review')
 
-  // MCC final approval.
+  // Step 3: KMT verification. The sample file carries findings KMT must resolve with
+  // a recorded reason.
+  await signInAs(page, KMT)
+  await openRegistry(page)
+  detail = await openDetails(page, 'Sample — Draft procedure')
+  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('KMT verification')
+  const verifyForm = workflowTask(detail, 'Accepted')
+  await verifyForm.locator('textarea[name="comment"]').fill('Fictional browser test: warnings reviewed against the sample file.')
+  await verifyForm.getByRole('button', { name: 'Accepted', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Recorded Accepted')
+  await expect(detail.locator('.version-head .stamp')).toHaveText('Ready for approval')
+
+  // Step 4: MCC final approval.
   await signInAs(page, MCC)
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Draft procedure')
-  await expect(detail.getByRole('heading', { name: 'Your decision' })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Return for revision', exact: true })).toBeVisible()
-  await detail.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded approved')
-  await expect(detail.getByText('Approved', { exact: true }).first()).toBeVisible()
+  await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('MCC approval')
+  const approvalForm = workflowTask(detail, 'Approved')
+  await expect(approvalForm.getByRole('button', { name: 'Returned / Rejected', exact: true })).toBeVisible()
+  await approvalForm.getByRole('button', { name: 'Approved', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Recorded Approved')
+  await expect(detail.locator('.version-head .stamp')).toHaveText('Approved')
 
-  // The Process Owner proposes the effective date.
+  // Step 5: the Process Owner proposes the effective date.
   await signInAs(page, localEmail, localPassword)
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Draft procedure')
@@ -219,7 +218,7 @@ test('a draft is submitted, verified, reviewed, approved, dated, and released', 
 
   await expect(documentRow(page, 'Sample — Draft procedure').getByText('Active', { exact: true })).toBeVisible()
   const reloaded = await openDetails(page, 'Sample — Draft procedure')
-  await expect(reloaded.getByText('Released', { exact: true }).first()).toBeVisible()
+  await expect(reloaded.locator('.version-head .stamp')).toHaveText('Released')
   await expect(page.locator('.audit-timeline')).toContainText('version released')
 
   expect(problems).toEqual([])

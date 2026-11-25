@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { localCredentials, seedSampleDocuments } from './support/credentials'
 import { watchConsole } from './support/session'
 
-// Real-data coverage for the two Step 4 screens. Samples come from
+// Real-data coverage for the review screen. Samples come from
 // Database\Seeders\LocalPhase8DemoSeeder; nothing here is mocked.
 
 const SAMPLE_PASSWORD = 'LocalDemo!2026'
@@ -31,8 +31,28 @@ async function openScreen(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
 }
 
+function reviewRegion(page: Page) {
+  return page.getByRole('region', { name: /Approval workflow/ })
+}
+
 function reviewRow(page: Page, title: string) {
-  return page.getByRole('region', { name: /Review and approval/ }).locator('tbody tr').filter({ hasText: title })
+  return reviewRegion(page).locator('tbody tr').filter({ hasText: title })
+}
+
+async function openReviewDetails(page: Page, title: string) {
+  const row = reviewRow(page, title).first()
+  await expect(row).toBeVisible()
+  const toggle = row.locator('button[aria-controls^="document-detail-"]')
+  const detailId = await toggle.getAttribute('aria-controls')
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    // Keyboard activation: a pointer click can be intercepted by the sticky top bar.
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+  }
+  const detail = page.locator(`#${detailId}`)
+  await expect(detail).toBeVisible()
+
+  return detail
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -41,24 +61,24 @@ test.beforeAll(() => {
   seedSampleDocuments()
 })
 
-test('Review & approval shows an empty state when no decision waits for the role', async ({ page }) => {
+test('Approval workflow shows an empty state when no decision waits for the role', async ({ page }) => {
   test.setTimeout(120_000)
   const { email, password } = localCredentials()
   await signInAs(page, MCC)
   expect(email).not.toBe('')
 
-  await openScreen(page, 'Review & approval')
+  await openScreen(page, 'Approval workflow')
   await expect(page.getByText('No workflow decisions are waiting for your role.')).toBeVisible()
-  await expect(page.getByRole('region', { name: /Review and approval/ })).toHaveCount(0)
+  await expect(reviewRegion(page)).toHaveCount(0)
   expect(password).toBeTruthy()
 })
 
-test('a returned submission offers the same verifier a new task after resubmission', async ({ page }) => {
+test('the Division Head reviews step 2 and gets the next pass after resubmission', async ({ page }) => {
   test.setTimeout(240_000)
-  const problems = watchConsole(page)
+  const problems = watchConsole(page, { ignoreStatuses: [422] })
 
   // The disposable local account owns the sample unit, so it can submit the draft and
-  // create a real verification task for KMT.
+  // put revision 1.0 into step 2 of the fixed workflow.
   const { email, password } = localCredentials()
   await signInAs(page, email, password)
   await openScreen(page, 'Document registry')
@@ -66,19 +86,21 @@ test('a returned submission offers the same verifier a new task after resubmissi
   const toggle = registryRow.locator('button[aria-controls^="document-detail-"]')
   const detailId = await toggle.getAttribute('aria-controls')
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click()
+    await toggle.focus()
+    await page.keyboard.press('Enter')
   }
   const detail = page.locator(`#${detailId}`)
   await detail.getByRole('button', { name: 'submit', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recorded submit for revision 1.0')
 
-  await signInAs(page, KMT)
-  await openScreen(page, 'Review & approval')
+  // The Division Head owns step 2 of the fixed chain.
+  await signInAs(page, DIVISION_HEAD)
+  await openScreen(page, 'Approval workflow')
 
   // The register's creation form is not offered on a review screen.
   await expect(page.getByRole('heading', { name: 'Register a document' })).toHaveCount(0)
 
-  const region = page.getByRole('region', { name: /Review and approval/ })
+  const region = reviewRegion(page)
   await expect(region).toBeVisible()
   const table = region.getByRole('table')
   await expect(table).toBeVisible()
@@ -93,32 +115,23 @@ test('a returned submission offers the same verifier a new task after resubmissi
   await expect(firstRow.locator('.stamp').first()).toHaveText(/Registered/)
   await expect(page.getByText('No workflow decisions are waiting for your role.')).toHaveCount(0)
 
-  // KMT verifies from this screen.
-  const firstToggle = firstRow.locator('button[aria-controls^="document-detail-"]')
-  const firstDetailId = await firstToggle.getAttribute('aria-controls')
-  if ((await firstToggle.getAttribute('aria-expanded')) !== 'true') {
-    await firstToggle.click()
-  }
-  const firstDetail = page.locator(`#${firstDetailId}`)
-  await expect(firstDetail.getByText('Submitted', { exact: true })).toBeVisible()
-  await firstDetail.locator('textarea[name="comment"]').fill('Fictional browser test: sample findings reviewed for the resubmission check.')
-  await firstDetail.getByRole('button', { name: 'Approve', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded verified')
+  // The five-step progress puts the current step (2, Division Head review) first.
+  let reviewDetail = await openReviewDetails(page, 'Sample — Draft procedure')
+  const progress = reviewDetail.getByRole('region', { name: /Approval workflow progress/ }).first()
+  await expect(progress.locator('li')).toHaveCount(5)
+  await expect(progress.locator('li[aria-current="step"]')).toContainText('Division Head review')
+  await expect(progress).toContainText('Process Owner submission')
+  await expect(progress).toContainText('KMT verification')
+  await expect(progress).toContainText('MCC approval')
+  await expect(progress).toContainText('KMT release')
 
-  // Division Head returns the submission.
-  await signInAs(page, DIVISION_HEAD)
-  await openScreen(page, 'Review & approval')
-  const reviewRowBefore = reviewRow(page, 'Sample — Draft procedure').first()
-  await expect(reviewRowBefore).toBeVisible()
-  const reviewToggle = reviewRowBefore.locator('button[aria-controls^="document-detail-"]')
-  const reviewDetailId = await reviewToggle.getAttribute('aria-controls')
-  if ((await reviewToggle.getAttribute('aria-expanded')) !== 'true') {
-    await reviewToggle.click()
-  }
-  const reviewDetail = page.locator(`#${reviewDetailId}`)
-  await reviewDetail.locator('textarea[name="comment"]').fill('Fictional browser test: section 2 needs correction before approval.')
-  await reviewDetail.getByRole('button', { name: 'Return for revision', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded returned for revision')
+  // Corrections need a written reason, then the version goes back to its owner.
+  const reviewForm = reviewDetail.locator('form').filter({ has: page.getByRole('button', { name: 'Corrections needed' }) }).first()
+  await reviewForm.getByRole('button', { name: 'Corrections needed', exact: true }).click()
+  await expect(reviewForm.locator('.field-error')).toContainText('A reason is required')
+  await reviewForm.locator('textarea[name="comment"]').fill('Fictional browser test: section 2 needs correction before approval.')
+  await reviewForm.getByRole('button', { name: 'Corrections needed', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Recorded Corrections needed')
 
   // The owner resubmits the corrected version.
   await signInAs(page, email, password)
@@ -127,23 +140,24 @@ test('a returned submission offers the same verifier a new task after resubmissi
   const resubmitToggle = resubmitRow.locator('button[aria-controls^="document-detail-"]')
   const resubmitDetailId = await resubmitToggle.getAttribute('aria-controls')
   if ((await resubmitToggle.getAttribute('aria-expanded')) !== 'true') {
-    await resubmitToggle.click()
+    await resubmitToggle.focus()
+    await page.keyboard.press('Enter')
   }
   await page.locator(`#${resubmitDetailId}`).getByRole('button', { name: 'submit', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recorded submit for revision 1.0')
 
-  // The same KMT role gets the new pass's verification task instead of a silent stall.
-  await signInAs(page, KMT)
-  await openScreen(page, 'Review & approval')
+  // The same Division Head reviews pass 2 instead of a silent stall.
+  await signInAs(page, DIVISION_HEAD)
+  await openScreen(page, 'Approval workflow')
   const newRow = reviewRow(page, 'Sample — Draft procedure').first()
   await expect(newRow).toBeVisible()
   await expect(page.getByText('No workflow decisions are waiting for your role.')).toHaveCount(0)
-  const newToggle = newRow.locator('button[aria-controls^="document-detail-"]')
-  const newDetailId = await newToggle.getAttribute('aria-controls')
-  if ((await newToggle.getAttribute('aria-expanded')) !== 'true') {
-    await newToggle.click()
-  }
-  await expect(page.locator(`#${newDetailId}`).getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
+
+  reviewDetail = await openReviewDetails(page, 'Sample — Draft procedure')
+  const secondPass = reviewDetail.getByRole('region', { name: /Approval workflow progress/ }).first()
+  await expect(secondPass).toContainText('Review pass 2')
+  await expect(secondPass.locator('li[aria-current="step"]')).toContainText('Division Head review')
+  await expect(reviewDetail.getByRole('button', { name: 'Accepted', exact: true })).toBeVisible()
 
   expect(problems).toEqual([])
 })
