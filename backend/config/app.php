@@ -45,6 +45,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | DCMS Version
+    |--------------------------------------------------------------------------
+    |
+    | Reported by the health endpoint so a Client can confirm it is talking to a
+    | compatible Host before it saves the address (D-037).
+    |
+    */
+
+    'version' => env('APP_VERSION', '1.0.0'),
+
+    'api_version' => env('APP_API_VERSION', '1'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application URL
     |--------------------------------------------------------------------------
     |

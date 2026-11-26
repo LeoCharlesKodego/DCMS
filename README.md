@@ -45,6 +45,7 @@ The `reference/` folder contains the supplied project plan, knowledge notes, ONP
 - `governance/DEVELOPMENT_PROCESS.md` â€” phased vibe-coding method and change control.
 - `governance/TESTING_AND_VERIFICATION.md` â€” testing rules and evidence.
 - `governance/OPEN_DECISIONS.md` â€” unresolved decisions; do not guess.
+- `DCMS_Network_Install_Setup.md` — locked Host/Client install, network, data-location, and admin-settings rules (D-034 to D-039).
 - `prompts/PROJECT_INTAKE_PROMPT.md` â€” first prompt to give the coding AI.
 - `prompts/PHASE_IMPLEMENTATION_PROMPT.md` â€” reusable prompt for each approved development phase.
 
@@ -56,6 +57,17 @@ Archiving**. It is not configurable; there are no workflow templates or per-type
 routing. Decision D-033 records the change and supersedes D-003, D-004, D-017,
 D-029, and D-032. The authoritative transitions and rules are in
 `specifications/SPEC.md`.
+
+## Network installation
+
+The product installs on a Windows PC as either **Host** (bundled PHP, MySQL, web
+server, and window app) or **Client** (window app only). The Host listens on port
+8800 by default and keeps its live data in `DCMS-Data/{database,documents,backups}`
+on an internal local drive. Clients enter one host address and port, run a
+reachability and version check, and hold no data. DCMS uses its own window and the
+session cookie `dcms_session`, so it can run beside the other system on the same
+PC without changing any network settings. The locked rules and deferred scope are
+in `DCMS_Network_Install_Setup.md`; installation steps are in `SETUP.md`.
 
 ## Status and authority
 

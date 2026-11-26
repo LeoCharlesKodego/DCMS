@@ -1,23 +1,12 @@
 # Phase 8 Deployment and Backup Proposal
 
-**Status: Planning proposal for ONP review; not approved for procurement, production configuration, or use with live records.** This proposal makes the deferred D-007 and D-013 decisions concrete for review. It does not change their open status in `OPEN_DECISIONS.md`.
+**Status: The D-007 hosting proposal is superseded; the D-013 backup objectives remain a planning proposal for ONP review.** D-007 is approved as a Windows PC Host installed with the DCMS installer (`DCMS_Network_Install_Setup.md`; D-034 to D-039). No procurement, production configuration, or use with live records is authorized by this file.
 
-## D-007: server and hosting boundary
+## D-007: server and hosting boundary (superseded 2026-11-26)
 
-### Proposed baseline
+The earlier Ubuntu Server 26.04.1 LTS and dedicated-server hardware baseline is withdrawn. DCMS is installed on an ordinary Windows PC as either Host or Client. The Host installer bundles PHP, MySQL, and the web server, runs the server components as a Windows service, listens on port 8800 by default, and keeps live data in `DCMS-Data` on an internal local drive. Network binding, firewall, data-location, and client-connection rules are locked in `DCMS_Network_Install_Setup.md` and D-034 to D-039. The deferred decision record is D-007 in `OPEN_DECISIONS.md`.
 
-- Ubuntu Server 26.04.1 LTS, on institution-managed physical hardware.
-- 8-core server CPU, 32 GB ECC RAM, and two 1.92 TB enterprise SSDs mirrored (RAID 1), expandable. Confirm actual document volume, concurrency, storage growth, and recovery capacity before purchase or allocation.
-- One ONP installation on the internal network. Permit access only from approved ONP networks and managed endpoints. No public Internet exposure is proposed.
-- TLS for all browser/API traffic, using an ONP-managed certificate and renewal owner. Keep application secrets outside source control; use distinct least-privilege OS and database service accounts.
-- Keep MySQL data and private document storage inaccessible to ordinary users except through the application. Enable centralized time synchronization, security updates, log review, disk-space alerts, service health monitoring, and named operational ownership.
-- Define the network diagram, firewall rules, certificate lifecycle, admin recovery contacts, maintenance window, and incident escalation before production deployment.
-
-Ubuntu's official lifecycle page currently lists 26.04 LTS standard security maintenance through May 2031, with expanded maintenance through May 2036 subject to Ubuntu Pro. This supports it as a candidate, not a substitute for ONP's platform/support review. [Ubuntu release cycle](https://ubuntu.com/about/release-cycle)
-
-### Approval and validation still required
-
-ONP must confirm whether this is a physical server or an existing supported virtual environment, approve the OS and sizing, validate Linux administration capacity, and provide the actual network, certificate, storage, and monitoring design. The sizing above is a planning estimate only; no procurement or deployment is authorized by this proposal.
+Actual ONP PC capacity, storage, IP reservation, and physical location still need confirmation from ONP IT before deployment. Plain HTTP on the LAN replaces the earlier TLS baseline for this version; HTTPS is deferred.
 
 ## D-013: proposed backup and recovery objectives
 
@@ -41,7 +30,7 @@ The proposed values are a starting point only. ONP must select a real destinatio
 
 Before 8.7/8.8 can be considered:
 
-1. Record signed D-007 and D-013 decisions and the actual environment details.
+1. Confirm the approved D-007/D-034 to D-039 Host setup and the actual PC, IP, and storage details; record the signed D-013 backup decision.
 2. Run UAT with named ONP representatives against `PHASE8_UAT_SCENARIOS.md`; record pass/fail, defects, and acceptance.
 3. Configure backups only in the approved environment. Attach successful manifests, failure alerts, and timed restore evidence for both database and private files.
 4. Complete the migration reconciliation on an isolated MySQL/UAT environment, including approved metadata and source authority decisions; keep unresolved source conflicts blocked.

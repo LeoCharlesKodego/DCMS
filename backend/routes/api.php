@@ -21,7 +21,12 @@ use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureSystemAdministrator;
 use App\Http\Middleware\EnsureRolePermission;
 
-Route::get('/health', fn () => response()->json(['status' => 'ok']));
+Route::get('/health', fn () => response()->json([
+    'status' => 'ok',
+    'application' => config('app.name'),
+    'version' => config('app.version'),
+    'api_version' => config('app.api_version'),
+]));
 
 Route::middleware('web')->group(function () {
     Route::get('/auth/csrf-cookie', [AuthController::class, 'csrfCookie']);

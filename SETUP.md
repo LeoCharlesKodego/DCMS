@@ -14,6 +14,51 @@ It has a Laravel API in `backend/` and a React + TypeScript client in `frontend/
 
 ---
 
+# Network installation (Host and Client)
+
+This is the locked production model (`DCMS_Network_Install_Setup.md`; decisions
+D-034 to D-039). The development setup below is for building and testing; ONP
+installs the product with the DCMS installer.
+
+| | Host | Client |
+|---|---|---|
+| Who | The one PC that stores the data | Every other PC that opens DCMS |
+| Installs | DCMS app, MySQL, web server, and the DCMS window app | The DCMS window app only |
+| Runs as | Windows service, started with Windows | A window on the user's desktop |
+| Data | In `DCMS-Data` on an internal local drive | None |
+
+- One installer asks **Host** or **Client**. The role is fixed at install; changing
+  it means running the installer again. The Host installer bundles PHP, MySQL, and
+  the web server, so IT installs one file.
+- The Host listens on port **8800** by default. Host setup shows the PC's own
+  Ethernet/Wi-Fi connections, verifies the chosen address belongs to the PC,
+  refuses a port already in use, and never changes the PC's network settings.
+  It adds one firewall rule for that port, private network only, on the Host.
+- Host data lives in `DCMS-Data/` with `database`, `documents`, and `backups`
+  inside. Setup accepts internal local drives only; network and USB drives are
+  refused for the live database. Program files and data are separate, so updating
+  or uninstalling never deletes `DCMS-Data`. A reinstall offers to reuse it. The
+  application reads private files from `LOCAL_PRIVATE_STORAGE_PATH`, which the Host
+  installer points at `DCMS-Data\documents`.
+- The Client enters the host address and port once, tests that the Host is
+  reachable, that DCMS answers, and that both versions match, then saves one host.
+  Changing it requires an admin and is tested before the old address is replaced.
+- DCMS never changes network settings, adds a VPN, or switches adapters. Clients
+  open no fixed local port. DCMS uses its own window and the session cookie
+  `dcms_session`, so it can run beside the other system on the same PC.
+- LAN traffic is plain HTTP for now. Automatic host discovery, HTTPS/external
+  access, and backup scheduling are not part of this version.
+- In Host **Admin Settings**, an admin can move backups to another internal,
+  external, or network drive, change the port (which updates the firewall rule,
+  restarts the service, and requires every Client to use the new port), and perform
+  the stop-move-confirm database move. There is no casual database-path field.
+
+`GET /api/health` returns `application`, `version`, and `api_version` so the
+Client can run its compatibility test. The Host and all Clients must be installed
+from the same DCMS release.
+
+---
+
 # Install on a fresh Windows PC
 
 You will install four tools, prepare one configuration file, build the database,
