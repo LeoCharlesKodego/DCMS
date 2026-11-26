@@ -1,0 +1,59 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 791 >>
+stream
+BT
+/F1 14 Tf
+72 760 Td
+(ONP DOCUMENT CONTROL) Tj
+/F1 10 Tf
+1 0 0 1 72 735 Tm
+(Document Control Code: ONP-QMS-KMT-GUID-999 Rev 1.0) Tj
+1 0 0 1 72 719 Tm
+(Document Title: Fictional Training Procedure for Testers) Tj
+1 0 0 1 72 703 Tm
+(Effective Date: 01 December 2026) Tj
+1 0 0 1 72 687 Tm
+(Next Review Date: 01 December 2029) Tj
+1 0 0 1 72 671 Tm
+(CONFIDENTIAL RA 10173 PROTECTED) Tj
+1 0 0 1 72 655 Tm
+(1. Purpose) Tj
+1 0 0 1 72 639 Tm
+(This is a fictional document. It contains no patient information and no real hospital procedure.) Tj
+1 0 0 1 72 623 Tm
+(It exists only to test whether the system reads a file correctly.) Tj
+1 0 0 1 72 607 Tm
+(2. Scope) Tj
+1 0 0 1 72 591 Tm
+(Training Service, Operations Section. This text is invented for testing.) Tj
+1 0 0 1 72 575 Tm
+(Page 1 of 1) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001083 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1153
+%%EOF

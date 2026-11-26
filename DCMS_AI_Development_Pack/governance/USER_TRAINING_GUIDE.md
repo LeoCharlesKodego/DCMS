@@ -14,8 +14,11 @@
 ## KMT
 
 1. Review document requests and official code components before assigning a code.
-2. Register versions and follow configured workflows; do not treat a submitted file as approved.
-3. Release only when the source-supported workflow and effective-date checks are complete.
+2. Follow the fixed five-step chain: **Owner: Creation / Revision → Division:
+   Review → KMT: Format Review → MCC: Approval → KMT: Registration and
+   Archiving**. Do not treat a submitted file as approved.
+3. Register and archive (release) only when MCC: Approval and the effective-date
+   confirmation are complete.
 4. Distribute the exact released version to the intended targets and set acknowledgment requirements.
 5. Review recipient status; any acknowledgment exemption applies to one person and requires a reason.
 6. Import source files into a migration batch, preserve source metadata, inspect duplicate candidates, and record verification evidence.
@@ -27,15 +30,22 @@
 
 1. Request a document record and provide accurate title, type, owner, and unit information.
 2. Upload a draft as a new version and record the change summary for revisions.
-3. Respond to assigned review tasks and provide a reason when returning a draft.
+3. Read the reason when a document is returned to you, correct the file, and
+   resubmit it; the next pass starts again at Division: Review.
 4. After approval, propose an effective date where the workflow calls for it; KMT confirmation and release remain separate.
 5. Check that a distribution identifies the intended released version. Acknowledgment confirms receipt, not training or competency.
 
 ## QMR, committee, and reviewers
 
-1. Open only assigned workflow tasks and confirm the exact document revision before deciding.
-2. Record review or approval through your own account; do not approve your own submission where separation of duties applies.
-3. Use a reasoned return or rejection when required and verify that the decision appears in the audit history.
+1. Open only documents waiting for your decision in **Approval workflow**, and
+   confirm the exact document revision and the highlighted current step first.
+2. Record the decision through your own account: **Forward to KMT** or **Return
+   to Owner** at Division: Review, **Accepted** or **Corrections needed** at KMT:
+   Format Review, and **Approved**, **Returned**, or **Rejected** at MCC:
+   Approval. Do not decide your own submission.
+3. Use a reasoned return or rejection when required and verify that the decision
+   appears in the audit history. One account may not decide two of steps 2 to 4 in
+   the same pass.
 
 ## System administrators
 
@@ -47,7 +57,9 @@
 ## Training delivery checklist
 
 - Introduce sign-in, password change, navigation, and role scope.
-- Demonstrate document request, versioning, review, approval, release, and audit separately.
+- Demonstrate document request, versioning, and the five approval steps
+  separately: submission, Division: Review, KMT: Format Review, MCC: Approval, and
+  KMT: Registration and Archiving.
 - Demonstrate distribution and self-acknowledgment; explain the limited one-person exemption.
 - Demonstrate migration staging, duplicate review, and why imported files stay unapproved.
 - Cover confidentiality, external references, holds, inactive retention proposal, backup/restore procedures, and escalation contacts after those policies are approved.

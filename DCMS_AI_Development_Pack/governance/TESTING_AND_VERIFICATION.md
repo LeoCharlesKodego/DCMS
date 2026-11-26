@@ -7,7 +7,7 @@ A feature is not complete because code was written or a page renders. Completion
 ## Required test categories
 
 ### Functional
-- Create, edit, submit, review, approve, release, revise, withdraw, and archive documents.
+- Create, edit, submit, review, approve, release, and revise documents.
 - Validate permitted and prohibited workflow transitions.
 - Test due dates, future effective dates, and notifications.
 - Test distribution and acknowledgment.
@@ -27,15 +27,22 @@ A feature is not complete because code was written or a page renders. Completion
 - Verify file hashes before and after storage operations.
 - Confirm distributions point to exact versions.
 
-### Workflow engine
-- Sequential workflow.
-- Parallel review.
-- Multiple eligible assignees.
-- Reassignment/delegation.
-- Return for revision.
-- Rejection and cancellation.
-- Template changes while an instance is in progress.
-- Approver role changes or expiry during a pending task.
+### Fixed approval workflow
+- The five-step order: Owner: Creation / Revision, Division: Review, KMT: Format
+  Review, MCC: Approval, and KMT: Registration and Archiving.
+- Refusal of a decision out of order, from the wrong role, or outside the owning
+  unit's scope.
+- Return to Owner, Corrections needed, Returned, and Rejected each require a
+  reason; Approved, Forward to KMT, and Accepted do not.
+- One account may not decide two of steps 2 to 4 in the same pass; the same KMT
+  account may both verify and release.
+- Approval is separate from release, and the version number is written only at
+  release.
+- Resubmission opens a new pass at Division: Review; earlier decisions are never
+  edited or removed.
+- Releasing a newer version marks the prior release superseded.
+- No workflow template, per-type route, parallel review, delegation, or quorum is
+  available.
 
 ### Migration
 - Bulk import.

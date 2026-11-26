@@ -12,7 +12,7 @@ Record each scenario in `TESTING_AND_VERIFICATION.md` with tester, date, environ
 | UAT-04 | Document request | Process Owner creates a document request for an assigned unit | Request is recorded as pending code assignment; no code or approval is invented |
 | UAT-05 | Code assignment | KMT assigns a code from a non-conflicted official component set | Master Code Register and Document Control Register remain separate and code uniqueness is enforced |
 | UAT-06 | File/version | Upload an approved-format draft and begin a revision | Source filename and SHA-256 are recorded; new revision does not overwrite prior files |
-| UAT-07 | Lifecycle | Submit, review, return, resubmit, approve, propose/confirm effective date, and release using a configured source-supported workflow | Each transition follows configured authority; approval and release are distinct; audit evidence remains visible |
+| UAT-07 | Lifecycle | Submit, review, return, resubmit, approve, propose/confirm effective date, and release using the fixed five-step workflow | Each transition follows the fixed order and authority; approval and release are distinct; audit evidence remains visible |
 | UAT-08 | Separation of duties | Attempt self-review/self-approval and prohibited repeated approval | Server rejects prohibited actions and records accepted decisions against the exact version |
 | UAT-09 | Distribution | KMT distributes a released version to an individual, role, and unit with overlap | One recipient row is created per person; exact version and target-source history are retained |
 | UAT-10 | Acknowledgment | Recipient opens distribution inbox and acknowledges receipt | Only the named active recipient can acknowledge; receipt is not represented as training evidence |

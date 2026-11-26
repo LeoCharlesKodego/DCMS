@@ -35,6 +35,33 @@ Permissions should be evaluated using:
 - Delegation must be time-limited, scoped, authorized, and auditable.
 - The system must validate authority at the time of action, not merely when a task was assigned.
 
+## Fixed approval authority (D-033)
+
+ONP DCMS has one approval chain for every document type; it is not configured per
+institution, type, category, or unit. Full rules and transitions are in
+`specifications/SPEC.md`.
+
+| Step | Authority | Permission | Scope |
+|---|---|---|---|
+| Owner: Creation / Revision (submit) | Process Owner | `document.create_revise` | owning unit |
+| Division: Review | Division Head of the owning unit | `document.review.division_head` | owning unit |
+| KMT: Format Review | KMT | `document.submission.verify` | institution |
+| MCC: Approval | Medical Center Chief | `document.master_copy.approve.manual_sop_guideline` | institution |
+| KMT: Registration and Archiving | KMT | `document.release.registered` | institution |
+
+Rules enforced by the server on every decision:
+
+- The account must be active and must hold the step permission with the stated
+  scope at the time of the action.
+- The document owner and the submitter never decide their own document.
+- One account may not decide two of Division: Review, KMT: Format Review, and
+  MCC: Approval in the same pass. Release is exempt.
+- QMR, Department Head, and Service Chief retain their roles and
+  `document.registry.view` access but hold no workflow decision authority.
+- Approval and release remain separate actions.
+
 ## Authority matrix
 
-Do not hard-code one universal approval matrix. The institution configures approval authority by document type, category, organizational scope, and workflow template. A future authority matrix should record who can review, recommend, approve, release, withdraw, and authorize disposal.
+Do not hard-code any additional approval matrix. The fixed chain above is the only
+approval route. Authority for withdrawal, disposal, and future stages requires a
+new owner decision; disposal remains KMT under D-025.

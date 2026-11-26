@@ -1,4 +1,11 @@
-# Configurable Workflow Engine
+# Configurable Workflow Engine (RETIRED)
+
+> **Retired 2026-11-25.** This document is kept for history only. The configurable
+> workflow engine it describes was never adopted: ONP DCMS now runs one fixed
+> five-step approval chain for every document type, defined in
+> `specifications/SPEC.md` and decision D-033. Workflow templates, stage
+> configuration, parallel stages, quorum, optional stages, and per-type routing no
+> longer exist in the product. Do not implement anything in this file.
 
 ## 1. Purpose
 

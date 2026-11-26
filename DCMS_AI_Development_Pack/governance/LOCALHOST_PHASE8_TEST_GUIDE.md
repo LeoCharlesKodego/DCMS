@@ -4,7 +4,7 @@
 
 ## Prepare the disposable demo database
 
-Run from the repository root in PowerShell. This initializes only the named local demo SQLite file and seeds fictional accounts and a test workflow. Confirm the database path before running the migration command.
+Run from the repository root in PowerShell. This initializes only the named local demo SQLite file and seeds fictional accounts and sample documents. Confirm the database path before running the migration command.
 
 ```powershell
 Set-Location -LiteralPath 'C:\Users\Admin\Documents\DOCUMENT CONTROL MANAGEMENT SYSTEM\backend'
@@ -94,22 +94,22 @@ Use fictional titles and descriptions, for example `LOCAL DEMO — Visitor Acces
 3. As KMT, assign an official test code using the seeded fictional code components. Only KMT may assign it. Confirm the file's extracted code is compared with the assignment; no code before assignment is shown as `awaiting KMT code assignment`.
 4. A deliberately wrong or missing code must prevent workflow submission. As Process Owner, use **Replace current files and rerun checks** to correct the same draft to match KMT's assigned code; confirm a new run number, superseded source history, and prior findings are retained.
 5. Use a scanned PDF or JPEG/PNG test image: confirm no OCR, KMT manual code entry is required, and the code source is recorded as manual. Confirm title formatting says `not checked, KMT to verify manually` for formats without a reliable title rule.
-6. As Process Owner, submit only after code checks pass. As KMT, open the verification task. Resolve a duplicate or manual formatting finding with a reason and select **verified**. A hard block cannot be waived. Select **Return for revision** with a reason; a blank reason must fail.
+6. As Process Owner, submit only after code checks pass. As KMT, open the KMT: Format Review step. Resolve a duplicate or manual formatting finding with a reason and select **Accepted**. A hard block cannot be waived. Select **Corrections needed** with a reason; a blank reason must fail.
 7. Correct and resubmit the returned draft; verify a new pass/run and retained prior decision history.
 
 ### 3. Approval, effective date, release, and acknowledgment
 
-1. For a document type explicitly configured to `Phase 4B manual / SOP / guideline`, verify task order is Process Owner submit → KMT verification → Division Head of the owning unit review → MCC approval. There is no QMR task.
-2. Attempt a Division Head decision from a different unit, a KMT MCC approval, and an MCC release. Each must be refused server-side.
-3. After MCC approval, Process Owner proposes the effective date. KMT confirms that exact date and releases only on/after it. Approval and release remain separate audit events.
-4. The same KMT account that verified must not release while the setting is OFF. A System Administrator may enable the logged setting; then the same KMT account can release with separate verification/release audit events. Confirm setting history records actor and timestamp.
-5. KMT distributes the released exact version to the staff recipient with acknowledgment required. Staff acknowledges their own receipt. KMT may exempt only that recipient with a reason; confirm another recipient's status is unchanged.
+1. For any document type, verify task order is Process Owner submit → Division: Review → KMT: Format Review → MCC: Approval → KMT: Registration and Archiving. There is no QMR task and no per-type route.
+2. Attempt a Division Head decision from a different unit, a KMT MCC: Approval decision, and an MCC release. Each must be refused server-side.
+3. At MCC: Approval, confirm **Approved**, **Returned**, and **Rejected** are separate buttons; **Returned** and **Rejected** each require a reason.
+4. After MCC approval, Process Owner proposes the effective date. KMT confirms that exact date and releases only on/after it. Approval and release remain separate audit events.
+5. The same KMT account that performed KMT: Format Review may confirm the date and release. One account may not decide two of steps 2 to 4 in the same pass.
+6. KMT distributes the released exact version to the staff recipient with acknowledgment required. Staff acknowledges their own receipt. KMT may exempt only that recipient with a reason; confirm another recipient's status is unchanged.
 
-### 4. Type routing and settings
+### 4. Fixed routing and settings
 
-1. As System Administrator, set each document type's approval-flow profile explicitly. Use Phase 4B only for manuals, procedures, and ordinary guidelines; keep policies and specific-guideline templates source-defined; leave forms/resolutions deferred while D-017 is open.
-2. Attempt to configure a Phase 4B workflow with QMR, without KMT verification, or without the owning Division Head stage; publishing must fail.
-3. As KMT, change the 14 pt title default and confirm a setting-history row records the value, actor, and time. For DOCX, only a title paired with the explicit `Document Title:` field in the same document-control table cell is evaluated; direct formatting and resolvable OOXML paragraph/character style inheritance are considered. PDF code extraction currently handles simple uncompressed literal text only; compressed streams/font maps require KMT manual verification. The six fixture findings/rules are in `specifications/SUBMISSION_VALIDATION.md`.
+1. Confirm no screen offers a workflow template, approval-flow profile, or per-type route; every document type uses the same five-step chain.
+2. As KMT, change the 14 pt title default and confirm a setting-history row records the value, actor, and time. For DOCX, only a title paired with the explicit `Document Title:` field in the same document-control table cell is evaluated; direct formatting and resolvable OOXML paragraph/character style inheritance are considered. PDF code extraction currently handles simple uncompressed literal text only; compressed streams/font maps require KMT manual verification. The six fixture findings/rules are in `specifications/SUBMISSION_VALIDATION.md`.
 
 ### 5. Manual backup and restore to a local folder
 

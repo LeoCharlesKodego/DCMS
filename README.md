@@ -32,12 +32,13 @@ The `reference/` folder contains the supplied project plan, knowledge notes, ONP
 - `specifications/PROJECT_VISION.md` â€” product purpose, goals, and scope.
 - `specifications/FUNCTIONAL_REQUIREMENTS.md` â€” functional requirements and acceptance criteria.
 - `specifications/NON_FUNCTIONAL_REQUIREMENTS.md` â€” security, reliability, usability, and performance.
+- `specifications/SPEC.md` — the fixed five-step approval workflow, transitions, actors, and rules.
 - `specifications/ROLES_AND_PERMISSIONS.md` â€” roles, permission scopes, and separation of duties.
 - `specifications/BUSINESS_RULES.md` â€” system-wide rules.
 - `architecture/SYSTEM_ARCHITECTURE.md` â€” proposed application and deployment architecture.
 - `architecture/DOMAIN_MODEL.md` â€” conceptual entities and relationships.
 - `architecture/TECHNICAL_DECISIONS.md` â€” provisional technology decisions and constraints.
-- `workflows/WORKFLOW_ENGINE.md` â€” configurable workflow requirements.
+- `workflows/WORKFLOW_ENGINE.md` - retired configurable workflow requirements; kept for history. The product uses `specifications/SPEC.md`.
 - `workflows/DOCUMENT_LIFECYCLE.md` â€” document creation through archive.
 - `workflows/EXISTING_DOCUMENT_MIGRATION.md` â€” migration process.
 - `workflows/RECORDS_RETENTION.md` â€” records and disposal process.
@@ -46,6 +47,15 @@ The `reference/` folder contains the supplied project plan, knowledge notes, ONP
 - `governance/OPEN_DECISIONS.md` â€” unresolved decisions; do not guess.
 - `prompts/PROJECT_INTAKE_PROMPT.md` â€” first prompt to give the coding AI.
 - `prompts/PHASE_IMPLEMENTATION_PROMPT.md` â€” reusable prompt for each approved development phase.
+
+## Fixed approval workflow
+
+One five-step chain applies to every document type: **Owner: Creation / Revision →
+Division: Review → KMT: Format Review → MCC: Approval → KMT: Registration and
+Archiving**. It is not configurable; there are no workflow templates or per-type
+routing. Decision D-033 records the change and supersedes D-003, D-004, D-017,
+D-029, and D-032. The authoritative transitions and rules are in
+`specifications/SPEC.md`.
 
 ## Status and authority
 

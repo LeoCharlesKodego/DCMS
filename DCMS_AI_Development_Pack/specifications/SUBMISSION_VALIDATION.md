@@ -1,7 +1,7 @@
 # Submission Validation and Code Extraction Specification
 
 **Status:** Approved  
-**Decision basis:** D-010, D-019, D-021, D-029, D-030, and D-031  
+**Decision basis:** D-010, D-019, D-021, D-030, D-031, and D-033  
 **Scope:** Submission checks for PDF, DOCX, XLSX, JPEG, and PNG files. These checks do not themselves approve, register, release, or distribute a document.
 
 ## 1. Approved constraints
@@ -97,7 +97,7 @@ For every format, an exact-file hash match is a duplicate candidate, not permiss
 - **Hard block (no override):** wrong/unsupported file type, file over 50 MiB, unreadable/corrupt/encrypted or unsafe file, code belonging to a different document, or conflicted code. “No override” means resolution requires correcting the file or resolving its identity/source conflict and resubmitting; it never means waiving the finding. Do not mark a hard block passed.
 - **Expected pending state:** a new document without an in-file code before KMT has assigned one. It is not an error; show “awaiting KMT code assignment” and route to KMT. Do not advance code verification until the assigned code appears in the file and matches.
 - Store each finding with rule identifier, result, relevant value/location, file hash, and time. A correction creates a new result set while preserving the previous one.
-- Once automatic checks complete, route the submission and all warnings/manual-entry findings to KMT verification. Automatic checks do not approve or release a document.
+- Once automatic checks complete, route the submission and all warnings/manual-entry findings to the KMT: Format Review step (step 3 of the fixed workflow in `specifications/SPEC.md`). Automatic checks do not approve or release a document.
 
 ## 8. Required extraction test fixtures
 
