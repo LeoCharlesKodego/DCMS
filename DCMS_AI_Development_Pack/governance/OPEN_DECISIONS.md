@@ -10,11 +10,11 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-004 | Can institutions fully customize workflows? | Superseded by D-033 | Superseded by D-033 (2026-11-25): the workflow is fixed and not configurable. Original answer in principle: yes. |
 | D-005 | One institution per installation or multi-tenant platform? | Approved | One installation for one institution: Ospital ng Palawan only. |
 | D-006 | Final technology stack | Approved | Laravel/PHP backend; React with TypeScript and Vite; Tailwind; authenticated REST/JSON API; MySQL database. See decision record below. |
-| D-007 | Server operating system and hardware | Open (deferred) | Owner wants to decide production server OS/hardware later. `governance/PHASE8_DEPLOYMENT_PROPOSAL.md` contains the reviewable planning baseline (Ubuntu Server 26.04.1 LTS; 8-core CPU, 32 GB ECC RAM, 2 x 1.92 TB SSD RAID 1, expandable) and network controls. No production target, procurement, or deployment is approved. |
+| D-007 | Server operating system and hardware | Approved | Windows host on an ordinary PC, installed by the DCMS Host installer as a Windows service (D-034); no separate server purchase, Linux host, or Ubuntu baseline. The earlier Ubuntu/hardware proposal in `governance/PHASE8_DEPLOYMENT_PROPOSAL.md` is superseded. |
 | D-008 | Authentication and account recovery on offline LAN | Approved | Local DCMS accounts; separate administrator and user roles; administrators may manage system settings, user accounts, and user password resets. A second individual administrator can recover the primary admin; if both are locked out, use a logged, two-person server-side recovery procedure and require a new password. |
-| D-009 | Electronic signature requirements | Open | Determine whether typed approval, authenticated action, or legally compliant digital signature is required |
+| D-009 | Electronic signature requirements | Open | Determine whether typed approval, authenticated action, or legally compliant digital signature is required. Registration follow-up is D-043 item 3. |
 | D-010 | Document file formats, size limits, and preview needs | Approved | PDF, DOCX, XLSX, JPEG, and PNG; 50 MiB per file; no inline preview |
-| D-011 | Retention schedules and applicable legal bases | Open — proposal requested | Owner requested an ONP three-year proposal for review. Source evidence does not resolve trigger, digital/paper scope, or type-specific legal basis. See `RETENTION_SCHEDULE_PROPOSAL.md`. |
+| D-011 | Retention schedules and applicable legal bases | Open — proposal requested | Owner requested an ONP three-year proposal for review. Source evidence does not resolve trigger, digital/paper scope, or type-specific legal basis. See `RETENTION_SCHEDULE_PROPOSAL.md`. Registration retention questions are D-043 items 8-9. |
 | D-012 | Mobile access requirement | Open | Desktop-first or responsive mobile use |
 | D-013 | Backup schedule, destination, RPO, and RTO | Open — proposal prepared for review | `governance/PHASE8_DEPLOYMENT_PROPOSAL.md` proposes nightly encrypted full DB+private-file backups, 15-minute binlog archiving, separate ONP-managed primary and offline/independent secondary copies, 30-day daily / 12-month monthly retention, 15-minute DB RPO, 4-hour RTO, and monthly/quarterly restore exercises. No destination, schedule, target, or backup process is configured or approved. |
 | D-014 | Applicable ISO edition and healthcare regulations | Open | Verify current authoritative editions and applicability before compliance mapping. Proposal baseline sections 15-16 also name ISO 10013, Philippine National Standards, DOH issuances, and the Data Privacy Act of 2012 (RA 10173) / NPC issuances; DPO and legal adviser to evaluate |
@@ -22,11 +22,11 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-016 | Required reports and export formats | Partially approved | Owner approved JSON summary and audit reports for now; further report/export needs are deferred. |
 | D-017 | Approval sequence and quorum rules | Superseded by D-033 | Superseded by D-033 (2026-11-25): one five-step chain, sequence and quorum fixed. Prior notes: Follow source assignments except for the limited D-029 amendment: manuals, procedures (SOPs), and ordinary guidelines explicitly selected through a per-type route setting use Process Owner → KMT verification → Division Head review (head of the division that owns the document) → MCC approval → Process Owner proposes the effective date → KMT confirms → KMT release, with QMR excluded. Policies and specific-guideline templates retain source-defined routing; internal/external forms and resolutions remain outside the new flow. D-017 remains open for form/resolution routing, quorum, and other unresolved authority details. Owner decision (2026-11-12): after MCC approval, the Process Owner proposes the effective date and KMT confirms it. |
 | D-018 | Phase roadmap: pack Phases 0-8 or proposal Phases 0-10 | Approved | Use the pack's Phases 0-8 as the controlling sequence and include all proposal Phase 0-10 work by mapping it into those phases. See `reference/PLAN.md`. |
-| D-019 | Document code format and component rules | Approved | Use the section 6 structure in the original coding guidelines, with the unit component for unit-level codes; use the official code list; keep the Master Code Register and Document Control Register separate. Conflicting source examples remain source evidence, not alternate rules. |
-| D-020 | Revision numbering scheme | Approved | Use Major.Minor: start at 1.0; minor revisions increment by 0.1; a major revision increments the major number and resets the minor number to .0 (for example, 1.1 to 2.0). |
+| D-019 | Document code format and component rules | Approved | Use the section 6 structure in the original coding guidelines, with the unit component for unit-level codes; use the official code list; keep the Master Code Register and Document Control Register separate. Conflicting source examples remain source evidence, not alternate rules. The two-register distinction remains open for KMT in D-043 item 10. |
+| D-020 | Revision numbering scheme | Approved | Use Major.Minor: start at 1.0; minor revisions increment by 0.1; a major revision increments the major number and resets the minor number to .0 (for example, 1.1 to 2.0). D-042 moves when the label is assigned to step 5; the numbering scheme is unchanged. |
 | D-021 | Code uniqueness scope and cleanup of duplicate or overlong codes | Approved | Enforce global uniqueness; preserve duplicate/conflicting official source rows and block all conflicted values from new assignments until ONP corrects the source list. |
 | D-022 | Physical copy controls vs digital equivalents | Open | ONP uses blue/purple/red ink stamps, authorized copies, monthly hard-copy printouts, shredding, and emergency/ICU protocols used before coding. Decide what becomes digital, what stays on paper, and the provisional-issuance rule |
-| D-023 | Corrections to the source documents | Open | Title size 12 vs 14 is resolved by D-030 (14 pt default, KMT-editable with version history). Annex numbering mismatch, DRRF form code mismatch, and GUID-002 header title remain open. The system never auto-corrects migrated documents. |
+| D-023 | Corrections to the source documents | Open | Title size 12 vs 14 is resolved by D-030 (14 pt default, KMT-editable with version history). Annex numbering mismatch, DRRF form code mismatch, and GUID-002 header title remain open. The registration-related DRRF and annex mismatch is D-043 item 7. The system never auto-corrects migrated documents. |
 | D-024 | Acknowledgment exemption authority and scope | Approved | KMT may exempt one recipient with a reason; no bulk target exemption. |
 | D-025 | Operational records and disposition authority | Approved | Owner decision (2026-11-16): KMT manages operational records and approves disposition. Retention periods remain open under D-011. |
 | D-026 | ONP three-year retention proposal | Open — revised proposal | Owner directed the proposal remain inactive and be revised; no trigger is proposed. See `RETENTION_SCHEDULE_PROPOSAL.md`. |
@@ -37,6 +37,15 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-032 | Withdrawal/obsolete lifecycle state | Superseded by D-033 | Superseded by D-033 (2026-11-25): no withdrawal or obsolete action; releasing the next version supersedes the prior one. Prior notes: The pack defines a `withdrawn` version and document status (`workflows/DOCUMENT_LIFECYCLE.md` §Status concepts, §Withdrawal) and a `Released --> Withdrawn --> Archived` transition (`workflows/WORKFLOW_ENGINE.md` §7), but no `obsolete` lifecycle state. `obsolete` appears only as a migration verification value (`workflows/EXISTING_DOCUMENT_MIGRATION.md`, `specifications/PROPOSAL_BASELINE.md` §Migration verification) and as the institutional duty to prevent use of obsolete documents (`reference/ONP_ORIGINAL_GUIDELINES.md` lines 33–34, 159). Implementation currently has neither withdrawal nor an obsolete action; release marks the prior version `superseded`. Owner decision requested: implement `withdrawn` under the documented rules, treat `obsolete` as the display form of `superseded`, or leave both for a later phase. |
 | D-031 | Submission validation and code extraction behavior | Approved | Retain D-010 formats; extraction is local/offline with no OCR in Phase 4B. Extract code from PDF text layers, DOCX text, or XLSX cells; JPEG/PNG and scanned PDFs always require KMT manual code entry. Only KMT enters or assigns codes. Submitters update the document to match the KMT-assigned code and resubmit; they never choose or enter a code. Formatting checks that cannot be evaluated must say “not checked, KMT to verify manually”, never “pass”. Amendment 2026-11-16: owner confirmed no OCR; PDFs without extractable text are treated as scanned, and code entry/assignment is KMT-only. Submitters never choose or enter codes; only KMT assigns them, and submitters update files to match the assigned code before resubmission. |
 | D-033 | Approval workflow model | Approved | One fixed five-step chain for every document type: Owner: Creation / Revision → Division: Review → KMT: Format Review → MCC: Approval → KMT: Registration and Archiving. No configurable templates or per-type routing. Supersedes D-003, D-004, D-017, D-029, and D-032. Details in `specifications/SPEC.md`. |
+| D-034 | Installer roles and bundled components | Approved | One installer asks Host or Client. Host installs the bundled app, MySQL, web server and window app as a Windows service; Client installs only the window app. The role is fixed at install. Program files stay separate from the data folder. |
+| D-035 | Host network binding and port | Approved | Host setup shows the PC's own connections, verifies the chosen address belongs to the PC, warns on Wi-Fi or dynamic addressing, and defaults to port 8800 with an in-use rejection and a free-port suggestion. DCMS never changes the PC's network settings. |
+| D-036 | Data folder, drive rules, and reuse | Approved | The Host setup Browse selects an internal local drive for the database and creates `DCMS-Data` with `database`, `documents` and `backups`. Network and removable drives are refused; the system drive is discouraged when another internal drive exists. Reinstall offers to reuse an existing `DCMS-Data`; moving the database afterwards is admin maintenance. |
+| D-037 | Client connection and host pinning | Approved | The Client connect screen takes a manual host address and port, tests reachability, DCMS response and version compatibility, explains failures in plain words, and stores exactly one host. Changing the host requires an admin and passes the test before replacing the old address. Clients hold no data. |
+| D-038 | Host permanence and firewall | Approved | The Host setup creates a private-network firewall rule for the chosen port on the Host only, starts the services with Windows, disables sleep on the Host, runs a self-test, and shows the client address with a copy button plus a "Give this to IT" summary. |
+| D-039 | LAN coexistence and session isolation | Approved | DCMS joins the existing single institutional network without VLANs, runs beside the other system on the same client PCs, uses its own app window and a unique session cookie, opens no fixed local port on clients, uses plain HTTP on the LAN, and never adds a VPN or changes adapters. Host discovery, HTTPS/external access, backup scheduling, and data sharing with the other system are deferred. |
+| D-041 | Single approval flow and return rules | Approved | Confirms the fixed five-step chain in D-033 and adds the owner's 2026-11-26 return rules: every return to the owner requires a comment, Returned and Rejected at MCC are the same outcome, a corrected document always restarts at step 2, no step may be skipped on the server, and every return comment stays in the history and is shown to the owner. Supplements D-033; does not supersede it. |
+| D-042 | Registration and archiving at step 5 | Approved | Reserves `registered` for step 5. Code assignment becomes `code_assigned` with `code_assigned_at`/`code_assigned_by_user_id`; step 5 records `registered_at` and the registering KMT user. Rev/version label is assigned only at step 5, deliberately overriding `GUID-002` §VI.2.6. The owner-proposes/KMT-confirms effective-date handshake is dropped; KMT enters Date of Effectivity at registration (default registration date, editable), retention years, and confirms Next Review Date (default effectivity + 3 years, editable). On revision registration the prior released version becomes superseded, with an optional SF/SS remark and date. The Document Control Register row is built from stored data. Supersedes the step-5 date handshake and the pre-review Rev display in D-033. |
+| D-043 | Registration and archiving open items | Open — KMT/RMIC confirmation | Eleven items remain unresolved and must not be built: Annex 3 distribution/retrieval, physical stamps and handover receipt, e-signature (D-009), rescind-without-replacement, external forms/exemption list, high-risk code route with QMR outside the flow, DRRF form code/annex mismatch (D-023), retention versus immediate shredding (D-011), start of the three-year period (D-011), the Master Code Register versus Document Control Register distinction (D-019), and the effective-date gap when a revision is registered ahead of its Date of Effectivity. See the D-043 record below. |
 
 ## Decision recording template
 
@@ -52,7 +61,157 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 
 ## Recorded decisions
 
+### D-041 — Single approval flow and return rules
+
+- Decision ID: D-041
+- Question: Which approval flow applies, and what happens when a step returns a document to its owner?
+- Options considered: Keep the D-033 chain as implemented; or restate it with stricter return, resubmission, and history rules.
+- Approved decision: The single fixed flow applies to every document type:
+  1. **Owner: Creation / Revision** — create or revise, then submit.
+  2. **Division Review** — Approved goes to step 3; Disapproved returns to step 1.
+  3. **KMT Format Review** — Accepted goes to step 4; Corrections needed returns to step 1.
+  4. **MCC Approval** — Approved goes to step 5; Returned or Rejected returns to step 1.
+  5. **KMT Registration and Archiving** — registration and version assignment happen here only.
+  Return rules:
+  - Every return to the owner, from Division, KMT, or MCC, requires a comment. The action is blocked when the comment is empty.
+  - “Rejected” and “Returned” at MCC are the same outcome: the document goes back to the owner and can be resubmitted. It is never closed.
+  - After the owner corrects a returned document, it restarts at step 2 (Division Review), whoever returned it. There is no path from the owner directly to MCC or KMT format review.
+  - The server refuses any status transition that skips a step.
+  - All return comments remain in the document history with the actor, timestamp, step, pass, and comment text, and are shown to the owner on the returned document.
+  - No Rev/version is shown or assigned during review; that remains a step-5 action under D-042.
+- Reason: The project owner restated and locked the approval flow and return rules on 2026-11-26, replacing any conflicting earlier flow decision.
+- Impacted files/modules: `specifications/SPEC.md`; `workflows/DOCUMENT_LIFECYCLE.md`; workflow service and controller; registry payload and return-reason UI; workflow decision history; notifications; PHPUnit and e2e tests; `reference/PLAN.md`.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved; supplements D-033 and does not supersede it
+
+### D-042 — Registration and archiving at step 5
+
+- Decision ID: D-042
+- Question: What happens at KMT Registration and Archiving, when is the version label assigned, and what does “registered” mean?
+- Options considered: Keep the current pre-review `registered` status and draft-time Rev label with the owner/KMT effective-date handshake; or reserve registration for step 5 and record all registration metadata there.
+- Approved decision:
+  - **Reserve “registered” for step 5.** Rename the code-assignment document status and timestamps: the document becomes `code_assigned` with `code_assigned_at` and `code_assigned_by_user_id`. Step 5 records `registered_at` and the registering KMT user separately.
+  - **Assign Rev/version at step 5 only.** `revision_label` and `version_code` are written at registration; before that the version has no Rev label and the interface shows it as pending registration. This deliberately overrides `GUID-002` §VI.2.6, which issues an approved code containing “Rev 1.0” before the document is created.
+  - **Drop the effective-date handshake.** The Process Owner no longer proposes an effective date and KMT no longer confirms one before release. KMT enters Date of Effectivity at registration, defaulting to the registration date and editable.
+  - **Record retention and review dates.** KMT enters retention years and confirms Next Review Date, defaulting to Date of Effectivity + 3 years and editable.
+  - **Supersede the prior release at registration.** Registering a revision marks the previously released version superseded. KMT may record the Annex 1 SF/SS remark and date on the superseded version.
+  - **Preserve imported revision labels.** Migration-imported documents keep the source-supplied revision label as preserved evidence outside the approval flow. The Phase 4C backfill must not clear the stored `revision_label` of any imported document, and it clears no version label at all: a legacy in-flight version keeps the label already stored for it, while versions created after the change start with no label until registration. The interface shows a pending-registration label for any version that has not been registered.
+  - **Build the register row from stored data.** The Document Control Register row (code and version, title, type, origination, date of effectivity, date registered, retention, remarks, KMT) is assembled from stored document, version, code-register, and registration records.
+  - Registration is the step-5 release event. The `scheduled` status produced by the old handshake is no longer used; a future Date of Effectivity is recorded on the released version rather than creating a pre-release state.
+- Reason: The project owner locked the step-5 model on 2026-11-26 and directed that Rev/version assignment, registration identity, effective date, retention, next review, and supersession all be recorded at registration.
+- Impacted files/modules: `specifications/SPEC.md`; `workflows/DOCUMENT_LIFECYCLE.md`; `architecture/DATABASE_SCHEMA.md`; document/version models and migrations; code numbering service; lifecycle and workflow services; registry payload and registration form; Document Control Register report; notifications; PHPUnit and e2e tests; `reference/PLAN.md` Phase 4C.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved; supersedes the step-5 effective-date handshake and pre-review Rev display in D-033, and any earlier statement that `registered` means code assignment
+
+### D-043 — Registration and archiving open items
+
+- Decision ID: D-043
+- Question: Which registration and archiving details remain unresolved and must not be built yet?
+- Options considered: Resolve them now by inference; or log them for KMT/RMIC confirmation.
+- Approved decision: Log the following as open. Do not resolve or build them.
+
+| # | Open item | Existing reference | What remains unresolved | Confirmation needed from |
+|---|---|---|---|---|
+| 1 | Annex 3 distribution and retrieval | Annex 3; D-022 | Whether copy type, number of copies issued, distribution and retrieval signatures stay on paper or become system records | KMT / RMIC |
+| 2 | Physical stamps and handover receipt | `GUID-001` definitions, §V.5.1.9, §V.5.3.3.1; Annex 2; D-022 | Blue/Purple/Red stamps, master-copy cabinet, and the DRRF “returned document received by” handover | KMT / RMIC |
+| 3 | Electronic signature | D-009 | Whether the authenticated registration action is sufficient or a legally compliant signature is required | KMT / RMIC (D-009 also needs owner/administration input) |
+| 4 | Rescind without replacement | `GUID-001` §V.2 “Obsolete”; D-032 superseded by D-033 | How a document is retired when no newer version replaces it | KMT / RMIC |
+| 5 | External forms and exemption list | `GUID-002` §III; `GUID-001` §V.5.1.4, §V.5.1.6–5.1.7 | How external codes are registered and how the exemption list is maintained | KMT / RMIC |
+| 6 | High-risk code route | `GUID-002` §V.0.2, §VI.2.5 | Quality Management Committee approval of proposed codes and MCC/QMR notification; QMR is outside the approval flow | KMT / RMIC (MCC and QMR consulted) |
+| 7 | DRRF form code and annex numbering | D-023 | `ONP-QMS-KMT-FORM-002` versus `ONP-QMS-FORM-001`, and the Annex 3/4 numbering mismatch | KMT / RMIC |
+| 8 | Retention versus immediate shredding | `GUID-001` §V.5.3.4.1–5.3.4.2; D-011 | “Three years or until rescinded/revised” versus immediate shredding of sensitive double-sided obsolete copies | KMT / RMIC |
+| 9 | Start of the three-year period | `GUID-001` §V.5.3.4.1; D-011 | Whether retention runs from creation, supersession, or another trigger | KMT / RMIC |
+| 10 | Master Code Register versus Document Control Register | D-019 | Whether the two registers stay separate and which fields belong in each | KMT / RMIC |
+| 11 | Effective-date gap | D-042 | When KMT registers a revision with a future Date of Effectivity, the prior version is superseded immediately (registration is the release event) while the new version is not yet effective, so no version is effective for that interval. Whether a gap is allowed, limited, or closed by deferring supersession is unresolved; the registry and distribution inbox show “Effective from <date>” on the released version in the meantime | KMT / RMIC |
+
+- Reason: The project owner directed that these details be logged for KMT/RMIC confirmation rather than decided or built.
+- Impacted files/modules: `governance/OPEN_DECISIONS.md`; future `reference/PLAN.md` tasks; registration and distribution design.
+- Approved by: Project owner (logging only)
+- Date: 2026-11-26
+- Status: Open — KMT/RMIC confirmation
+
+### D-034 — Installer roles and bundled components
+
+- Decision ID: D-034
+- Question: How is DCMS installed, and how is a PC's Host or Client role decided?
+- Options considered: One installer that asks for Host or Client; two separate installers; manual component installation by IT.
+- Approved decision: One installer asks **"What do you want to install: Host or Client?"**
+  - **Host** installs the server components (DCMS application, MySQL database, web server, all bundled) and the DCMS window app. The server components run as a Windows service.
+  - **Client** installs only the DCMS window app. It has no database or server components.
+  - The role is fixed by what was installed; changing it means running the installer again.
+  - The Host installer bundles PHP, MySQL, and the web server. IT installs one file and nothing else, and the installer asks nothing about the database location.
+  - Program files and data are separate: updating or uninstalling the program never deletes the data folder.
+- Reason: The project owner locked the installation model on 2026-11-26 in `DCMS_Network_Install_Setup.md`.
+- Impacted files/modules: Installer and packaging; Windows service registration; program/data separation; `SETUP.md`; `reference/PLAN.md`.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved
+
+### D-035 — Host network binding and port
+
+- Decision ID: D-035
+- Question: Which address and port does the Host listen on, and may DCMS change the PC's network settings?
+- Options considered: Bind to every interface automatically; let IT choose an existing connection or type the reserved private IP; require a fixed port or allow IT to edit it.
+- Approved decision: The Host Setup Config lists this PC's own connections (Ethernet or Wi-Fi) with type, IP address, and status. The person picks one or types the fixed private IP reserved by IT. Setup checks that the address belongs to this PC and refuses it otherwise, warns when the connection is Wi-Fi (Ethernet recommended) or the address is dynamic (fixed/reserved recommended), defaults the port to **8800**, allows IT to change it, rejects a port already in use, and suggests the next free port. This decides only the address DCMS listens on; DCMS never changes the PC's network settings.
+- Reason: The project owner locked the Host network and port behavior on 2026-11-26.
+- Impacted files/modules: Host Setup Config; server bind address and port configuration; firewall rule; installer validation.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved
+
+### D-036 — Data folder, drive rules, and reuse
+
+- Decision ID: D-036
+- Question: Where is the live database kept, which drives are allowed, and what happens on reinstall?
+- Options considered: Ask for a database path in the installer; choose one data location in Host Setup with fixed subfolders; allow any drive including network and USB.
+- Approved decision: The Host Setup Config provides a **Browse** folder picker that can create a folder. Setup checks free space and write access; accepts only internal local drives; blocks network and removable/USB drives for the live database and explains why; and warns when the system drive is chosen while another internal drive exists. DCMS creates a `DCMS-Data` folder inside the chosen location with `database`, `documents`, and `backups` created automatically, and shows the final path. Documents and backups have no Browse button in setup. On reinstall, if an existing `DCMS-Data` folder is found, setup asks whether to reuse it instead of creating an empty one. Moving the database after install is an admin-only maintenance action: stop the service, move the data, confirm. Backup location and database location remain separate settings; backups default to the database drive until changed.
+- Reason: The project owner locked the data-location rules on 2026-11-26.
+- Impacted files/modules: Host Setup Config; private document storage path; backup path setting; installer upgrade/reinstall behavior; `SETUP.md`.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved
+
+### D-037 — Client connection and host pinning
+
+- Decision ID: D-037
+- Question: How does a Client find and connect to the Host?
+- Options considered: Automatic LAN discovery; manual host address and port with a connection test; a directory service.
+- Approved decision: The Client connect screen takes the **host address and port** by manual entry only for this version. **Test connection** checks that the host is reachable, that DCMS answers, and that the versions are compatible, and explains any failure in plain words (for example, the PC is not on the same network as the host). Saving creates the shortcut and opens DCMS. The Client remembers exactly **one** DCMS host; changing it requires an admin, and the new address is tested before the old one is replaced. The Client holds no data.
+- Reason: The project owner locked the client connection behavior on 2026-11-26; automatic discovery is deferred.
+- Impacted files/modules: Client installer and connect screen; version handshake (`/api/health`); shortcut creation; host setting storage; admin change authorization.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved
+
+### D-038 — Host permanence and firewall
+
+- Decision ID: D-038
+- Question: What does the Host do to remain reachable and survive a restart?
+- Options considered: Rely on IT to configure Windows Firewall and startup; have setup apply a narrow private-network rule, auto-start, and power settings.
+- Approved decision: The Host setup creates a firewall rule for the chosen port, **private network only**, on the Host only. It auto-starts the services with Windows and turns off sleep for the Host PC. On finish it runs a self-test, shows the address and port clients must use with a copy button, and shows a short **"Give this to IT"** summary (address, port, and what must be reachable). It also shows: "Backups are on the same drive as the database. Set another backup location in Admin Settings." The Host PC's own user opens DCMS through the same DCMS window app.
+- Reason: The project owner locked the Host permanence and firewall behavior on 2026-11-26.
+- Impacted files/modules: Host Setup Config; Windows Firewall rule; service startup; power settings; finish/self-test screen; Admin Settings.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved
+
+### D-039 — LAN coexistence and session isolation
+
+- Decision ID: D-039
+- Question: How does DCMS coexist with the other system on the same institutional network and client PCs?
+- Options considered: Share network configuration, sessions, or ports with the other system; keep DCMS isolated to its own window, cookie, and Host port.
+- Approved decision: The institution has one existing network and DCMS joins it as is; no VLANs or department networks are handled. DCMS works side by side with the other system on the same client PCs, each in its own app window. DCMS uses a **unique session cookie name** so it cannot clash with the other system's login session, opens **no fixed local port** on client PCs, uses plain HTTP on the LAN for now, and never changes network settings, adds a VPN, or switches adapters. Firewall changes happen only on the Host. Deferred to a later version: automatic host discovery, HTTPS and access from outside the institution, backup schedule and destination, and sharing accounts or data with the other system.
+- Reason: The project owner locked the network rules and deferred scope on 2026-11-26.
+- Impacted files/modules: Session cookie configuration; client packaging; firewall scope; `SETUP.md`; `README.md`; deployment docs.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved
+
 ### D-033 — Single fixed five-step approval workflow
+
+- Update 2026-11-26: D-041 confirms the chain and adds the return rules; D-042 supersedes the step-5 Process Owner effective-date proposal, KMT confirmation, and the pre-review Rev display. The fixed five-step order itself remains in force.
 
 - Decision ID: D-033
 - Question: Should ONP DCMS keep a configurable workflow engine, and which approval chain and rules apply?
@@ -190,13 +349,13 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 
 - Decision ID: D-007
 - Question: Which operating system and server hardware should host the local DCMS installation?
-- Options considered: Owner has not specified existing server hardware or an operating system. Recommendation: Ubuntu Server 26.04.1 LTS on a physical server with an 8-core CPU, 32 GB ECC RAM, two 1.92 TB enterprise SSDs in RAID 1, and room to expand memory and storage.
-- Approved decision: No final production server selection. The owner approved using this recommendation only as a temporary planning assumption and will decide the production server later. It assumes the institution can administer Linux and that the eventual document volume fits the mirrored storage capacity.
-- Reason: Ubuntu 26.04.1 is the current Ubuntu LTS release and Canonical lists five years of standard security and maintenance updates, through May 2031. The hardware is a preliminary sizing estimate for about 100 users; expected concurrency and document volume are not yet known.
-- Impacted files/modules: Local deployment, server operations, database and document-file hosting, backup planning.
-- Approved by: Project owner (temporary assumption only)
-- Date: 2026-11-12
-- Status: proposed; final deployment decision deferred
+- Options considered: Ubuntu Server on dedicated server hardware; a Windows host on an ordinary institutional PC with the DCMS installer providing the runtime.
+- Approved decision: DCMS runs on a **Windows PC**, not a dedicated server. The Host installer bundles PHP, MySQL, and the web server, installs the application as a Windows service, and requires no separate Linux host or server purchase. The earlier Ubuntu Server 26.04.1 LTS and 8-core/32 GB/RAID hardware recommendation is withdrawn as a deployment baseline. Actual PC sizing, storage, and location are chosen with ONP IT under the data-location rules in D-036.
+- Reason: The project owner locked the Windows PC installation model on 2026-11-26 in `DCMS_Network_Install_Setup.md`.
+- Impacted files/modules: Deployment architecture, installer, service configuration, `governance/PHASE8_DEPLOYMENT_PROPOSAL.md`, backup planning.
+- Approved by: Project owner
+- Date: 2026-11-26
+- Status: Approved; supersedes the 2026-11-12 Ubuntu planning assumption
 
 ### D-001 — First institution
 
@@ -283,6 +442,8 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 - Status: Approved
 
 ### D-020 — Revision numbering
+
+- Update 2026-11-26: D-042 moves assignment of the Major.Minor label from draft creation to step-5 registration. The scheme below is unchanged.
 
 - Decision ID: D-020
 - Question: Which revision numbering scheme should DCMS use?

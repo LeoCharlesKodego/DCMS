@@ -49,6 +49,13 @@ institution, type, category, or unit. Full rules and transitions are in
 | MCC: Approval | Medical Center Chief | `document.master_copy.approve.manual_sop_guideline` | institution |
 | KMT: Registration and Archiving | KMT | `document.release.registered` | institution |
 
+The permission key `document.release.registered` is kept unchanged for
+compatibility with the role seeder and existing assignments (D-042). Its stored
+name still says "release", but its meaning and its user-facing label are
+**registration** at step 5: KMT: Registration and Archiving. Renaming the key
+would require a permission migration and reseeding; the owner chose to change the
+label and documentation only.
+
 Rules enforced by the server on every decision:
 
 - The account must be active and must hold the step permission with the stated

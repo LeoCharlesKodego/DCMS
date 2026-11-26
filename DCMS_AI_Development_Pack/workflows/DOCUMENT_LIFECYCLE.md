@@ -8,21 +8,22 @@ for the authoritative steps, transitions, actors, and rules.
 1. Need identified
 2. Request initiated (Process Owner)
 3. Draft prepared or source file uploaded
-4. Registration metadata checked; KMT assigns the official code
+4. KMT assigns the official base code; the document becomes `code_assigned`
 5. **Owner: Creation / Revision** — the Process Owner submits the version
 6. **Division: Review** — the Division Head who owns the document forwards it to
-   KMT, or returns it to the owner
+   KMT, or returns it to the owner with a comment
 7. **KMT: Format Review** — KMT accepts the submitted checks, or returns it for
-   correction
-8. **MCC: Approval** — the Medical Center Chief approves, returns, or rejects
-9. Effective date proposed by the Process Owner and confirmed by KMT
-10. **KMT: Registration and Archiving** — the version is released and the previous
-    release is superseded
-11. Distribution
-12. Acknowledgment and/or training
-13. Periodic review
-14. Revision, or continued validity
-15. Supersession and archive
+   correction with a comment
+8. **MCC: Approval** — the Medical Center Chief approves, returns, or rejects with
+   a comment
+9. **KMT: Registration and Archiving** — KMT registers the version, assigns the
+   Rev label, records the effective date, retention, and next review date, and
+   supersedes the prior release
+10. Distribution
+11. Acknowledgment and/or training
+12. Periodic review
+13. Revision, or continued validity
+14. Supersession and archive
 
 ## Status concepts
 
@@ -36,35 +37,63 @@ Possible version statuses:
 - in_review (waiting on KMT: Format Review)
 - returned_for_revision (returned to the owner by any step, or rejected by the MCC)
 - ready_for_approval (waiting on MCC: Approval)
-- approved (waiting on the effective date and KMT: Registration and Archiving)
-- scheduled (effective date confirmed in the future)
-- released
+- approved (waiting on KMT: Registration and Archiving)
+- released (registered and archived)
 - superseded
 
-The legacy `returned`, `withdrawn`, and `archived` version statuses are not used.
-There is no withdrawal action; see `specifications/SPEC.md` §6.
+The legacy `scheduled`, `returned`, `withdrawn`, and `archived` version statuses
+are not used. There is no withdrawal action; see `specifications/SPEC.md` §6.
 
 Possible document-level status:
 
+- pending_code
+- code_assigned
 - active
 - under_revision
-- pending_code
 
-## Approval versus release
+The word and timestamp `registered` belong to step 5 only. Code assignment is
+`code_assigned`, with `code_assigned_at` and `code_assigned_by_user_id`.
 
-Approval means the MCC has accepted the version. Release means KMT has registered
-and archived that approved version as the controlled version in force. They are
-distinct events at different steps, performed by different roles, and recorded as
-separate audit events.
+## Approval versus registration
+
+Approval means the MCC has accepted the version. Registration means KMT has
+registered and archived that approved version as the controlled version in force.
+They are distinct events at different steps, performed by different roles, and
+recorded as separate audit events.
+
+Registration is one KMT action. It assigns the official Rev/version label, writes
+`version_code`, records `registered_at` and the registering KMT user, records the
+effective date, retention years, and next review date, and marks the prior
+released version `superseded`.
+
+## Rev and version labels
+
+- No Rev/version label exists while a version is a draft, under review, or
+  approved. The interface shows it as pending registration.
+- `revision_label` and `version_code` are written only at KMT Registration and
+  Archiving.
+- This deliberately overrides `GUID-002` §VI.2.6, which issues an approved code
+  containing "Rev 1.0" before the document is created. The owner's 2026-11-26
+  decision (D-042) replaces that timing.
+- The Major.Minor numbering scheme itself is unchanged (D-020).
 
 ## Effective dates
 
-- Record approval, effective, and release timestamps separately.
-- The Process Owner proposes the effective date after MCC approval; KMT confirms
-  that exact date.
-- Support future effective dates (`scheduled`).
-- KMT may release only on or after the confirmed effective date.
-- A released version is never replaced before its replacement is itself released.
+- The Process Owner no longer proposes an effective date, and KMT no longer
+  confirms a proposal before release.
+- KMT enters Date of Effectivity at registration. It defaults to the registration
+  date and is editable.
+- A future Date of Effectivity is recorded on the released version. It does not
+  create a separate `scheduled` state or a second confirmation step.
+- Record approval, effective, and registration timestamps separately.
+
+## Retention and next review
+
+- KMT enters the retention period (years) at registration.
+- Next Review Date defaults to Date of Effectivity + 3 years and is editable by
+  KMT at registration.
+- Retention rules and the start of the three-year period remain open under D-043
+  and D-011.
 
 ## Revision and supersession
 
@@ -72,20 +101,46 @@ separate audit events.
   (owner submission).
 - Record the revision reason and change summary.
 - Preserve old approved versions.
-- Release of a newer version marks each previously released version of the same
-  document `superseded` and records an audit event.
+- Registration of a newer version marks each previously released version
+  `superseded`, records `superseded_at`, and records an audit event.
+- When a revision is registered, KMT may record the Annex 1 SF (Superseded-
+  Reference) or SS (Superseded-Shredded) remark and its date on the superseded
+  version.
 - Notify affected recipients and collect new acknowledgments when required.
+
+## Registration and archiving record
+
+Registration records at least:
+
+- document control code and the newly assigned version;
+- title, document type, and origination;
+- Date of Effectivity;
+- Date Registered and the registering KMT user;
+- retention period (years);
+- Next Review Date;
+- SF/SS remark and date for the superseded version, when applicable;
+- the audit event for the registration and each supersession.
+
+The Document Control Register row is assembled from these stored records. KMT does
+not key the row separately.
 
 ## Returns and resubmission
 
-- A return or rejection requires a written reason.
+- Every return or rejection requires a written comment. An empty comment blocks
+  the action.
 - The version returns to its owner with status `returned_for_revision`, and the
-  owner sees the reason on the version card.
-- Resubmission starts a new pass at step 6 (Division: Review); earlier steps are
-  not skipped, and every decision from earlier passes remains in the history.
+  owner sees every return comment: who, when, which step, and the comment text.
+- Returning and rejecting at MCC have the same outcome: the document returns to
+  the owner and can be resubmitted. It is never closed.
+- Resubmission starts a new pass at step 6 (Division: Review), whoever returned it.
+  Earlier steps are not skipped, and every decision from earlier passes remains in
+  the history. There is no path from the owner directly to MCC or KMT format
+  review.
+- The server refuses any transition that skips a step.
 
 ## Withdrawal
 
 Withdrawal is not implemented. The lifecycle keeps released versions and records
-supersession on the next release. Adding a withdrawal action (reason, timestamp,
-affected distributions) requires a new owner decision.
+supersession on the next registration. Adding a withdrawal action or a
+rescind-without-replacement flow (reason, timestamp, affected distributions)
+requires a new owner decision; it is logged as open under D-043.
