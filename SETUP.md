@@ -337,6 +337,8 @@ section 2:
 Both `dcms:dev-account` and `dcms:dev-sample-documents` refuse to run in production
 and refuse MySQL.
 
+Run PHPUnit with the repository-root PHP and `php-test.ini` (from `backend/`: `PHPRC="../.local-tools/php-8.5.12/php-test.ini" ../.local-tools/php-8.5.12/php.exe artisan test`); the `backend/.local-tools` copy has no `fileinfo` configuration.
+
 ## A5. Set up the frontend
 
 Open a second terminal. Node and npm are enough here; PHP is not used.

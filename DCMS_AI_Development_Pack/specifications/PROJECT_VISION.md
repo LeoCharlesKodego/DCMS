@@ -62,7 +62,7 @@ Do not design ordinary DCMS modules to store patient medical histories, prescrip
 The product should allow an authorized institution administrator to:
 - configure an institution and its organizational hierarchy;
 - define document types, categories, codes, and revision rules;
-- configure workflow templates and authority assignments;
+- manage users and roles within the fixed five-step approval chain;
 - register, revise, review, approve, release, distribute, and archive documents;
 - import and verify existing documents;
 - track acknowledgment and training evidence;

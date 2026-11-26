@@ -141,6 +141,7 @@ are not tested at all. Do not present them as working features.
   longer exists (D-033). The same KMT account may complete KMT: Format Review and
   KMT: Registration and Archiving. The one-account rule applies only to steps 2–4
   of the same pass. The guide can use either KMT account for release.
+- **WebKit e2e is not passing on Windows.** Chromium and Firefox are the verified browser results; the WebKit run fails with runtime and session-restore errors, not label regressions.
 - **Disposition request while a hold exists** is rejected by
   `OperationalRecordsService::requestDisposition` with "A record hold blocks
   disposition." The UI also requires a reason before both the hold and the

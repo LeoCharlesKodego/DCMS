@@ -21,7 +21,7 @@
 **What it is.**
 - [VF] DCMS is a configurable, institution-independent platform to control institutional documents and related operational records, initially for healthcare institutions (`PROJECT_VISION.md` s1).
 - [VF] It runs as a client-server application on a local network. Core functions must work without internet. The central server is the source of truth (`PROJECT_VISION.md` s3, `SYSTEM_ARCHITECTURE.md` s1).
-- [VF] It covers the full document life: request, draft, review, approval, release, distribution, acknowledgment, periodic review, revision, withdrawal, archive (`DOCUMENT_LIFECYCLE.md`).
+- [VF] It covers the full document life: request, draft, the five-step approval chain, release, distribution, acknowledgment, periodic review, revision, supersession, archive (`DOCUMENT_LIFECYCLE.md`).
 - [VF] It supports three onboarding cases: new institution, existing institution with documents to migrate, and partially documented institution (`PROJECT_VISION.md` s4).
 
 **What it is not.**
@@ -53,8 +53,8 @@ The pack lists 16 functional modules (`SYSTEM_ARCHITECTURE.md` s3). The original
 | 3 | User and access management | Accounts, roles with scope and validity | KMT, QMR, MCC, Process Owner |
 | 4 | Document registry | Identity, code, title, owner, classification, status | Document Control Register (Annex 1) |
 | 5 | Document creation and revision | Create, draft, revise, change summary | Templates (Annex 4 to 6), revision history table |
-| 6 | Configurable workflow engine | Templates, stages, instances | Approval chain varies by document type |
-| 7 | Review and approval | Decisions with evidence | QMR review, MCC approval |
+| 6 | Fixed approval workflow | One five-step chain for every document type | Owner: Creation / Revision → Division: Review → KMT: Format Review → MCC: Approval → KMT: Registration and Archiving |
+| 7 | Review and approval | Decisions with evidence | Division: Review, KMT: Format Review, MCC: Approval |
 | 8 | Version control and release | Immutable released versions, effective dates | Master Copy |
 | 9 | Distribution and acknowledgment | Exact-version distribution, recipient tracking | Authorized Copies, Annex 3 register |
 | 10 | Training evidence | Link training records to versions | Not in ONP sources |
@@ -72,7 +72,7 @@ The pack lists 16 functional modules (`SYSTEM_ARCHITECTURE.md` s3). The original
 ## 3. End-to-end workflow map
 
 ### 3.1 Generic lifecycle (the pack)
-[VF] The 15 stages in `DOCUMENT_LIFECYCLE.md`: need identified, request initiated, draft or source file uploaded, registration metadata checked, department review, technical/quality review, final approval, registration finalized, effective date assigned, controlled release, distribution, acknowledgment and/or training, periodic review, revision/withdrawal/continued validity, supersession and archive.
+[VF] The 15 stages in `DOCUMENT_LIFECYCLE.md`: need identified, request initiated, draft or source file uploaded, registration metadata checked and code assigned, Owner: Creation / Revision, Division: Review, KMT: Format Review, MCC: Approval, effective date proposed and confirmed, KMT: Registration and Archiving, distribution, acknowledgment and/or training, periodic review, revision or continued validity, supersession and archive.
 
 [VF] Statuses are kept separate: document status, version status, workflow status, distribution status. One status column must not carry all of them.
 
@@ -80,33 +80,33 @@ The pack lists 16 functional modules (`SYSTEM_ARCHITECTURE.md` s3). The original
 flowchart LR
   A[Request] --> B[Draft or upload]
   B --> C[Metadata check]
-  C --> D[Department review]
-  D --> E[Technical / quality review]
-  E --> F[Final approval]
-  F --> G[Effective date]
-  G --> H[Controlled release]
-  H --> I[Distribution]
-  I --> J[Acknowledgment / training]
-  J --> K[Periodic review]
-  K -->|continue| K
-  K -->|revise| A
-  K -->|withdraw| L[Supersede / withdraw / archive]
-  D -->|return| B
-  E -->|return| B
-  F -->|return| B
+  C --> D[Owner: Creation / Revision]
+  D --> E[Division: Review]
+  E --> F[KMT: Format Review]
+  F --> G[MCC: Approval]
+  G --> H[Effective date proposed / confirmed]
+  H --> I[KMT: Registration and Archiving]
+  I --> J[Distribution]
+  J --> K[Acknowledgment / training]
+  K --> L[Periodic review]
+  L -->|continue| L
+  L -->|next revision| D
+  L -->|supersede| M[Supersede and archive]
+  E -->|Return to Owner| D
+  F -->|Corrections needed| D
+  G -->|Returned or Rejected| D
 ```
 
-### 3.2 Configurable approval workflows
-- [VF] A workflow template defines name, applicable document types, scope, trigger, ordered or parallel stages, eligible role/user/unit, required action, mandatory or optional stages, due dates, quorum, return behavior, delegation, escalation, whether the author may take part, separation-of-duty rules, and template version (`WORKFLOW_ENGINE.md` s2).
-- [VF] Each submitted version starts an instance that stores the exact template version used. Editing a template never changes running instances (`WORKFLOW_ENGINE.md` s3, `BUSINESS_RULES.md` 13).
+### 3.2 Fixed approval workflow
+- [VF] D-033 supersedes the original configurable-workflow intake assumption recorded in this section. Every document type uses one fixed five-step chain (`specifications/SPEC.md`): Owner: Creation / Revision, Division: Review, KMT: Format Review, MCC: Approval, and KMT: Registration and Archiving.
+- [VF] A workflow template, per-type route, parallel stage, optional stage, delegation, or quorum above one does not exist.
 - [VF] Authority is checked again at the moment of action, not only when the task was assigned (`BUSINESS_RULES.md` 14).
-- [VF] Decisions are append-only evidence. Corrections are new events (`WORKFLOW_ENGINE.md` s3).
-- [VF] Minimum stage patterns: sequential, parallel, parallel then final approval, role-based, named-user, organizational-unit assignment, optional stage, return and resubmit, final approval then a separate release.
-- [VF] Quorum, substitute reviewers, and conditional routing may come in later phases if approved. Exact approval and quorum rules are to be finalized with the institution (`WORKFLOW_ENGINE.md` s4, `PROPOSAL_BASELINE.md` s7.1).
-- [OD] D-004 is approved in principle: workflows are fully configurable. D-017 (sequence and quorum rules) is open.
+- [VF] Decisions are append-only evidence tied to the exact version, step, and pass. Corrections are new decisions in a later pass.
+- [VF] Final approval is separate from release, and the owner or submitter cannot decide their own document.
+- [OD] D-004 and D-017 are superseded by D-033.
 
 ### 3.3 Workflow state machine
-[VF] Starting point only, to be validated: Draft, Submitted, InReview, ReadyForApproval, Approved, PendingRelease, Released, plus ReturnedForRevision, Cancelled, RevisionInProgress, Withdrawn, Superseded, Archived (`WORKFLOW_ENGINE.md` s7). Decision vocabulary: pending, reviewed, recommended, approved, rejected, returned_for_revision, cancelled, delegated. A single ambiguous "approved" must not serve every stage.
+[VF] The status model is defined in `specifications/SPEC.md` §4: draft, returned_for_revision, submitted, in_review, ready_for_approval, approved, scheduled, released, and superseded. Decision vocabulary is reviewed, verified, approved, returned_for_revision, and rejected; there is no cancellation or delegation state.
 
 ### 3.4 How ONP's current process maps (reference configuration, not product behavior)
 
@@ -129,17 +129,17 @@ flowchart LR
 
 ### 4.1 Organizational hierarchy is not approval authority
 - [VF] Organizational units form a parent-child tree. This tree must not automatically be treated as the approval hierarchy (`FR-02.4`, `BUSINESS_RULES.md` 16).
-- [VF] Authority is configured by document type, category, organizational scope, and workflow template. The pack forbids one universal approval matrix (`ROLES_AND_PERMISSIONS.md`).
-- [RC] Model the two separately: `OrganizationalUnit` (who sits where) and an **authority assignment** (who may review, recommend, approve, release, withdraw, or authorize disposal, for which document types and scopes, between which dates).
+- [VF] Authority is fixed by step and scope in `specifications/SPEC.md`. The pack does not define any additional approval matrix, and the chain is not configured per document type, category, or unit.
+- [RC] Model the two separately: `OrganizationalUnit` (who sits where) and a **step authority** (who may review, approve, or release under `SPEC.md`, and who may authorize disposal under D-025).
 
 ### 4.2 Roles (configurable starting points)
 [VF] System Administrator, QMS Administrator, Document Controller, Department Head, Document Coordinator, Technical Reviewer, Approving Authority, General Personnel, Internal Auditor (`ROLES_AND_PERMISSIONS.md`).
 
 ### 4.3 Permission dimensions
-[VF] subject (user and active role assignment), action (view, create, edit, submit, review, recommend, approve, release, distribute, withdraw, archive, export, configure), resource, scope (institution, branch, department, assigned documents, individual record), classification (public, internal, confidential, restricted or configured levels), and validity dates.
+[VF] subject (user and active role assignment), action (view, create, edit, submit, review, approve, release, distribute, export, configure), resource, scope (institution, branch, department, assigned documents, individual record), classification (public, internal, confidential, restricted or configured levels), and validity dates.
 
 ### 4.4 Separation of duties
-[VF] Technical administration does not confer approval. Authors may not approve their own document where policy requires independence. A reviewer's recommendation is not final approval unless the configuration says so. Release is distinct from approval. Delegation is time-limited, scoped, authorized, and audited.
+[VF] Technical administration does not confer approval. Authors may not approve their own document. In the fixed chain, MCC: Approval is final approval and release is a separate step. There is no delegation.
 
 ### 4.5 ONP evidence (not yet confirmed as the approval model)
 | ONP role | What the source says | Closest generic role | Label |
@@ -179,13 +179,7 @@ erDiagram
   Document ||--o{ DocumentVersion : has
   DocumentVersion ||--o{ DocumentFile : has
   DocumentVersion ||--o{ VersionEvent : logs
-  WorkflowTemplate ||--o{ WorkflowTemplateVersion : versions
-  WorkflowTemplateVersion ||--o{ WorkflowStep : defines
-  DocumentVersion ||--o{ WorkflowInstance : starts
-  WorkflowTemplateVersion ||--o{ WorkflowInstance : used_by
-  WorkflowInstance ||--o{ ApprovalTask : creates
-  ApprovalTask ||--o{ ApprovalDecision : records
-  ApprovalTask ||--o{ ApprovalDelegation : delegated_by
+  DocumentVersion ||--o{ DocumentWorkflowDecision : records
   DocumentVersion ||--o| DocumentRelease : released_as
   DocumentRelease ||--o{ Distribution : distributed_by
   Distribution ||--o{ DistributionRecipient : targets
@@ -213,7 +207,7 @@ erDiagram
 | A Document is a stable identity. It is not a file or a revision | `DOMAIN_MODEL.md` | [VF] |
 | A version's identifier is unique within its document | `FR-08.1` | [VF] |
 | Each file stores metadata, storage location, media type, size, hash, uploader, timestamp | `DOMAIN_MODEL.md` | [VF] |
-| A WorkflowInstance is tied to one version and one template version. Template edits never change it | `DOMAIN_MODEL.md`, `FR-06.9` | [VF] |
+| A DocumentVersion carries its current step and pass; decisions are append-only and cannot be edited | `DOMAIN_MODEL.md`, `FR-06.3` | [VF] |
 | Approval decisions are append-only, not a mutable field on Document | `DOMAIN_MODEL.md` cautions | [VF] |
 | Distribution references a release/version, never only the document | `DOMAIN_MODEL.md`, `FR-09.1` | [VF] |
 | Released versions are immutable to ordinary users | `FR-08.2` | [VF] |
@@ -308,7 +302,7 @@ flowchart TB
 | 9 | Integrity | Database changed but file save fails, or the reverse | One coordinated transaction plus file service, reconciliation job |
 | 10 | Integrity | Two people receive the same code number at the same time | Sequence assignment inside a locked transaction, with a database uniqueness constraint |
 | 11 | Integrity | Wrong "current" version because the server clock is off, or effective dates mishandled | Time synchronization, timezone setting, separate approval/effective/release fields |
-| 12 | Integrity | Editing a workflow template changes documents already in review | Version templates, instances keep their version |
+| 12 | Integrity | A decision recorded against the wrong step or pass | Server-side step and pass validation, append-only decisions |
 | 13 | Migration | An imported file treated as approved, or invented approval dates | Import never approves, source values stored separately, verification queue |
 | 14 | Migration | Overwriting a current document because a code matches | Duplicate/conflict flagging, human resolution |
 | 15 | Migration | "Fixing" typos or code mistakes in source documents silently | Preserve source text. Corrections are explicit decisions (D-023) |
@@ -388,7 +382,7 @@ These are unanswered and block the Phase 1 gate. Questions already answered in t
 | 1 Architecture approval | Decisions recorded, domain model/ERD, API boundaries, security model, workflow behavior, authority matrix | Every blocking decision in section 8.3 recorded with approver and date. ERD and authority matrix approved. "Phase 1 approved" ticked by the owner | Review checklist against `FR-*` ids |
 | 2 Foundation | Repo and environment, authentication and users, institution and organization setup, roles and permissions, seed data, automated tests | A user logs in locally. Roles and scopes enforced on the **API**. Direct unauthorized API calls fail. Admin cannot approve. ONP lists load as editable data | Authorization tests for every role and scope. Tests on the server, not only the UI |
 | 3 Document control core | Types, categories, registry and numbering, versions and files, lifecycle, audit events | Documents register with a configured code. A released version cannot be overwritten. Hashes are stored and verified. Every important change writes an audit event. Duplicate codes are caught safely under simultaneous requests | Version integrity, hash round trip, concurrent code assignment, audit append-only |
-| 4 Workflow engine | Template versions, sequential and parallel stages, tasks and decisions, return, delegation, separation of duties, final approval then separate release | A document follows a configured chain. Template edits do not change running instances. Self-approval is blocked. Authority is re-checked at action time | All workflow engine tests listed in `TESTING_AND_VERIFICATION.md` |
+| 4 Fixed approval workflow | Five-step chain, append-only decisions, return/resubmission, separation of duties, final approval then separate release | Every document type follows the same order. A wrong role, step, or pass is refused. Self-approval is blocked. Approval and release stay separate | Fixed workflow tests listed in `TESTING_AND_VERIFICATION.md` |
 | 5 Distribution | Targets, exact-version distribution, acknowledgment, training evidence, authorized-copy control if approved | Distribution always names the exact version. Pending, acknowledged, exempted, overdue are tracked. Acknowledgment is not shown as training | Distribution and acknowledgment tests, revision-triggers-new-acknowledgment test |
 | 6 Migration | Batch upload, mapping, duplicate/conflict detection, verification queue, reconciliation | Imported items are never approved automatically. Source values and hashes are preserved. The reconciliation report matches counts and hashes | Migration tests including duplicate codes, identical hashes, missing approval evidence, conflicting dates |
 | 7 Extended controls | External references, records and retention, reports, notifications, backup monitoring | Legal hold blocks disposition. Reports match data. Local notifications work without internet. Backup status shows evidence | Retention trigger, hold, disposition approval, backup integrity tests |
@@ -404,7 +398,7 @@ These are unanswered and block the Phase 1 gate. Questions already answered in t
 
 ## 10. What is verified, assumed, recommended, and awaiting approval
 
-**Verified (stated in the pack).** The product scope and exclusions in section 1. The module list, lifecycle, workflow engine rules, role model and separation of duties, domain model entities, deployment topology, architecture rules, testing standard, and phase list. The ONP guideline content in `reference/`, as source material.
+**Verified (stated in the pack).** The product scope and exclusions in section 1. The module list, lifecycle, fixed workflow rules, role model and separation of duties, domain model entities, deployment topology, architecture rules, testing standard, and phase list. The ONP guideline content in `reference/`, as source material.
 
 **Assumptions to confirm.** The ONP-to-generic role mapping in 4.5. That KMT acts as the Document Controller. That ONP is the first institution. That the ONP lists in `ONP_CODE_LISTS.md` are complete (the example `NRS` and `CLN` are not in them).
 

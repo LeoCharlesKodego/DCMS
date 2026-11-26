@@ -35,20 +35,20 @@ Requirement IDs are stable references for planning and testing. "Must" indicates
 - FR-05.4 The system must support multiple files or renditions for a version where required.
 - FR-05.5 Document owners and responsible departments must be recorded.
 
-## FR-06 Configurable workflow engine
-- FR-06.1 Authorized administrators can create workflow templates.
-- FR-06.2 Templates can define ordered or parallel steps, assigned roles/users/organizational units, required actions, due dates, and mandatory status.
-- FR-06.3 Workflow templates can be associated with document types, categories, or other configured conditions.
-- FR-06.4 Each workflow execution must be stored as an instance and retain the template version used.
-- FR-06.5 A workflow must support return for revision, rejection, cancellation, delegation, and escalation where configured.
-- FR-06.6 The system must validate that the assigned person has the required authority at the time of action.
-- FR-06.7 The system must prevent prohibited self-approval and separation-of-duty conflicts.
-- FR-06.8 Final approval and controlled release must be separate actions.
-- FR-06.9 Changes to a workflow template must not silently alter in-progress workflow instances.
+## FR-06 Fixed approval workflow
+- FR-06.1 Every document type uses one fixed five-step chain: Owner: Creation / Revision, Division: Review, KMT: Format Review, MCC: Approval, and KMT: Registration and Archiving.
+- FR-06.2 The system must not offer workflow templates, per-type routing, configurable stages, parallel stages, delegation, or a quorum above one.
+- FR-06.3 A decision must record the acting authority, timestamp, step, pass number, and document version; decisions are append-only.
+- FR-06.4 The system must revalidate authority at the time of action, and the owner or submitter cannot decide their own document.
+- FR-06.5 A return or rejection requires a written reason and sends the version back to its owner.
+- FR-06.6 One account may not decide two of steps 2 to 4 in the same pass; release is exempt.
+- FR-06.7 Final approval and controlled release must be separate actions.
+- FR-06.8 Resubmission starts a new pass at Division: Review and preserves every earlier decision.
+- FR-06.9 There is no workflow template to edit; the chain is fixed in `specifications/SPEC.md`.
 
 ## FR-07 Review and approval
 - FR-07.1 Reviewers can record decisions and comments.
-- FR-07.2 Decisions must identify actor, timestamp, task, workflow instance, and document version.
+- FR-07.2 Decisions must identify actor, timestamp, workflow step, pass number, and document version.
 - FR-07.3 The system must distinguish review, recommendation, approval, and release.
 - FR-07.4 Rejected or returned documents must retain decision history.
 - FR-07.5 Approval evidence must be protected from unauthorized alteration.
@@ -56,9 +56,9 @@ Requirement IDs are stable references for planning and testing. "Must" indicates
 ## FR-08 Version control and release
 - FR-08.1 Each version must have a unique identifier within its document.
 - FR-08.2 A released version must be immutable to ordinary users.
-- FR-08.3 The system must record approval date, effective date, release date, and supersession/withdrawal events separately.
+- FR-08.3 The system must record approval date, effective date, release date, and supersession events separately.
 - FR-08.4 A future effective date may be configured.
-- FR-08.5 Only authorized roles may release, withdraw, or supersede controlled versions.
+- FR-08.5 Only authorized roles may release or supersede controlled versions.
 - FR-08.6 Historical versions must remain retrievable subject to access and retention policies.
 
 ## FR-09 Distribution and acknowledgment

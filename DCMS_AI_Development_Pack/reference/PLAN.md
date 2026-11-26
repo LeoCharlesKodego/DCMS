@@ -102,15 +102,17 @@ document lifecycle, audit events.
   - Added lifecycle/audit APIs, scoped timeline and actions in the registry, and migration files `000008` and `000009`. Migrations have not been run. Verification: PHP syntax checks for app/migrations/routes, frontend production build, and `git diff --check` passed (2026-11-12). Automated tests were not run.
 - [x] 3.6 GATE: Phase 3 approved (owner ticks this after Task 3.5 is implemented and reviewed).
 
-## Phase 4: Workflow engine (LOCKED until Phase 3 approved)
+## Phase 4: Workflow engine (superseded by D-033)
 Scope: workflow templates/versions, sequential and parallel stages as approved, task
 assignment and decisions, return/revision, delegation, separation of duties,
-final approval and separate release.
+final approval and separate release. Superseded 2026-11-25 by D-033: the delivered
+product uses the fixed five-step chain in `specifications/SPEC.md`.
 - [x] 4.0 Break into small tasks and get my approval
 - [x] 4.0.1 GATE: Owner approves the Phase 4 task breakdown below before implementation (owner approved all Phase 4 task scopes on 2026-11-12; task checkboxes track completion).
 - [x] 4.1 Draft the workflow schema and authority mapping; no migrations. Cover template versions, stage patterns, workflow instances, assignments, decisions, and links to exact document versions. Use only ONP source-defined roles and preserve D-017 blocks; present the schema for owner review.
 - [x] 4.1.1 GATE: Owner approves the concrete workflow schema before any Phase 4 migration or database implementation.
 - [x] 4.2 Implement approved, versioned workflow templates and stage configuration. Enforce source-defined authority and prevent an in-progress instance from changing when a template is edited.
+  - Superseded 2026-11-25 by D-033: workflow templates and stage configuration were removed. Every document type now uses the fixed five-step chain in `specifications/SPEC.md`.
 - [x] 4.3 Create a workflow instance when a version is submitted; resolve active, scoped assignees and retain the exact template version used. Keep unsupported document-type chains blocked.
   - Submission now selects the unique applicable published template version, creates the workflow/stage instances and role/scope task queues in the same transaction, verifies active assigned users, and records an audit event tied to the document. No matching supported template or no active eligible role assignment blocks submission. Migration generated but not run.
 - [x] 4.4 Implement stage decisions, review/recommendation/approval records, return and resubmission, separation of duties, and append-only decision evidence. Keep final approval distinct from release.

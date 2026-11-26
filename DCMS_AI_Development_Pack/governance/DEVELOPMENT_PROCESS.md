@@ -12,7 +12,7 @@
 - Produce module boundary diagram.
 - Produce approved domain model and ERD.
 - Define API boundaries and security model.
-- Define workflow engine behavior and authority matrix.
+- Define the fixed approval chain and authority matrix.
 - Obtain user approval before implementation.
 
 ## Phase 2 — Foundation
@@ -29,11 +29,10 @@
 - Document lifecycle.
 - Audit events.
 
-## Phase 4 — Workflow engine
-- Workflow templates and versions.
-- Sequential and parallel stages as approved.
-- Task assignment and decision records.
-- Return/revision, delegation, separation of duties.
+## Phase 4 — Fixed approval workflow
+- One five-step chain for every document type.
+- Step-scoped authority and append-only decision records.
+- Return/revision and separation of duties.
 - Final approval and separate release.
 
 ## Phase 5 — Distribution
