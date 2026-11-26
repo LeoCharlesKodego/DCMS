@@ -13,7 +13,7 @@ class Document extends Model
     protected $fillable = [
         'document_type_id', 'category_id', 'classification_id', 'owner_user_id', 'owning_unit_id',
         'created_by_user_id', 'updated_by_user_id', 'code_assigned_by_user_id', 'registered_by_user_id', 'title',
-        'current_revision_label', 'status', 'effective_date', 'next_review_date', 'retention_years', 'remarks', 'code_assigned_at', 'registered_at',
+        'current_revision_label', 'status', 'workflow_warning', 'effective_date', 'next_review_date', 'retention_years', 'remarks', 'code_assigned_at', 'registered_at',
     ];
 
     protected function casts(): array

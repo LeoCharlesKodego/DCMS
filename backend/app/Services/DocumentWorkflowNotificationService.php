@@ -13,10 +13,16 @@ use App\Models\UserNotification;
  * by current permission and scope; nothing is broadcast and nothing is delivered
  * outside the application. Every call runs inside the caller's transaction, so a
  * rolled-back workflow action leaves no notification behind.
+ *
+ * When a step has no active account holding its permission, the document gets a
+ * visible warning and an audit event so it cannot stall silently.
  */
 class DocumentWorkflowNotificationService
 {
-    public function __construct(private readonly AuthorizationService $authorization) {}
+    public function __construct(
+        private readonly AuthorizationService $authorization,
+        private readonly DocumentAuditService $audit,
+    ) {}
 
     /** Step 2 opened: only the Division Head(s) scoped to the owning unit. */
     public function submissionReady(DocumentVersion $version, Document $document, User $actor): void
@@ -33,6 +39,9 @@ class DocumentWorkflowNotificationService
                 (int) $version->workflow_pass_no,
             ),
             $version,
+            $document,
+            $actor,
+            'Division: Review',
         );
     }
 
@@ -46,6 +55,9 @@ class DocumentWorkflowNotificationService
             'Document awaiting KMT: Format Review',
             sprintf('%s forwarded "%s" to KMT: Format Review.', $actor->name, $document->title),
             $version,
+            $document,
+            $actor,
+            'KMT: Format Review',
         );
     }
 
@@ -59,6 +71,9 @@ class DocumentWorkflowNotificationService
             'Document awaiting MCC: Approval',
             sprintf('%s accepted "%s" at KMT: Format Review. It awaits MCC: Approval.', $actor->name, $document->title),
             $version,
+            $document,
+            $actor,
+            'MCC: Approval',
         );
     }
 
@@ -72,6 +87,9 @@ class DocumentWorkflowNotificationService
             'Document awaiting KMT: Registration and Archiving',
             sprintf('%s approved "%s". It awaits KMT: Registration and Archiving.', $actor->name, $document->title),
             $version,
+            $document,
+            $actor,
+            'KMT: Registration and Archiving',
         );
     }
 
@@ -125,9 +143,40 @@ class DocumentWorkflowNotificationService
         );
     }
 
-    private function notifyPermission(string $permission, ?int $unitId, string $dedupeKey, string $title, string $body, DocumentVersion $version): void
-    {
-        foreach ($this->authorization->userIdsWithPermission($permission, $unitId) as $userId) {
+    private function notifyPermission(
+        string $permission,
+        ?int $unitId,
+        string $dedupeKey,
+        string $title,
+        string $body,
+        DocumentVersion $version,
+        Document $document,
+        User $actor,
+        string $stepLabel,
+    ): void {
+        $userIds = $this->authorization->userIdsWithPermission($permission, $unitId);
+
+        if ($userIds === []) {
+            $warning = sprintf(
+                'No active account holds the permission for %s. An administrator must assign that role before this document can move on.',
+                $stepLabel,
+            );
+            $document->update(['workflow_warning' => $warning]);
+            $this->audit->record('document', $document->id, $document, $actor, 'workflow.no_recipient', null, null, $warning, [
+                'step' => $stepLabel,
+                'permission' => $permission,
+                'scope_unit_id' => $unitId,
+                'document_version_id' => $version->id,
+            ]);
+
+            return;
+        }
+
+        if ($document->workflow_warning !== null) {
+            $document->update(['workflow_warning' => null]);
+        }
+
+        foreach ($userIds as $userId) {
             UserNotification::query()->firstOrCreate(
                 ['user_id' => $userId, 'dedupe_key' => $dedupeKey],
                 [

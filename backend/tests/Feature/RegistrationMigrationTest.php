@@ -69,6 +69,36 @@ class RegistrationMigrationTest extends TestCase
         $migration->up();
     }
 
+    public function test_the_dedupe_key_migration_leaves_existing_notifications_untouched(): void
+    {
+        $owner = User::query()->create(['name' => 'Legacy Notification Owner', 'email' => 'legacy-notify@example.test', 'password' => 'password', 'is_active' => true]);
+        \Illuminate\Support\Facades\DB::table('user_notifications')->insert([
+            'user_id' => $owner->id,
+            'event_type' => 'distribution.issued',
+            'title' => 'Existing notification',
+            'body' => 'Created before the dedupe key existed.',
+            'target_type' => 'distribution',
+            'target_id' => 99,
+            'read_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_11_26_000019_add_dedupe_key_to_user_notifications.php');
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('user_notifications', 'dedupe_key'));
+        $migration->up();
+
+        $notification = \App\Models\UserNotification::query()->where('title', 'Existing notification')->firstOrFail();
+        $this->assertSame('distribution.issued', $notification->event_type);
+        $this->assertSame('Created before the dedupe key existed.', $notification->body);
+        $this->assertNull($notification->dedupe_key);
+
+        // The earlier extended-control migration refuses to roll back while
+        // operational evidence exists, so remove this fixture before teardown.
+        \App\Models\UserNotification::query()->delete();
+    }
+
     private function migration(): object
     {
         return require database_path('migrations/2026_11_26_000018_move_registration_to_step_five.php');

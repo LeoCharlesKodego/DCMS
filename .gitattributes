@@ -1,0 +1,3 @@
+# Committed as LF even on Windows checkouts; the file was previously edited with
+# CRLF line endings, which git diff --check reported as trailing whitespace.
+SETUP.md text eol=lf

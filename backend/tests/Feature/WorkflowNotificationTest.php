@@ -186,6 +186,33 @@ class WorkflowNotificationTest extends TestCase
         $this->assertStringNotContainsString('Checks resolved.', $ownerNotifications->first()->body);
     }
 
+    public function test_a_step_with_no_eligible_account_records_an_audit_event_and_visible_warning(): void
+    {
+        $fixture = $this->fixture();
+        // Nobody holds registration authority, so MCC approval would otherwise stall silently.
+        $permissionId = Permission::query()->where('code', 'document.release.registered')->value('id');
+        DB::table('role_permissions')->where('permission_id', $permissionId)->delete();
+
+        $workflow = app(DocumentWorkflowService::class);
+        $workflow->begin($fixture['version'], $fixture['document'], $fixture['owner']);
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['divisionHead'], 'reviewed');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified', 'Checks resolved.');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+
+        $document = $fixture['document']->fresh();
+        $this->assertStringContainsString('KMT: Registration and Archiving', (string) $document->workflow_warning);
+        $this->assertDatabaseHas('audit_events', [
+            'document_id' => $document->id,
+            'event_type' => 'workflow.no_recipient',
+            'actor_user_id' => $fixture['mcc']->id,
+        ]);
+
+        $this->actingAs($fixture['owner'])->getJson('/api/documents')
+            ->assertOk()
+            ->assertJsonPath('data.0.workflow_warning', $document->workflow_warning);
+        $this->assertSame(0, $this->notificationsFor($fixture, $fixture['kmt'], 'awaiting KMT: Registration and Archiving'));
+    }
+
     private function notificationsFor(array $fixture, ?User $user = null, ?string $titleContains = null): int
     {
         $query = UserNotification::query()->where('target_type', 'document_version')->where('target_id', $fixture['version']->id);
