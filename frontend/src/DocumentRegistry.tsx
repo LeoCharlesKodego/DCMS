@@ -1,30 +1,22 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ApiError, authRequest, authUpload, firstFieldErrors, uploadLimitLabel } from './api'
+import {
+  ApiError, authRequest, authUpload, firstFieldErrors, uploadLimitLabel,
+  type DocumentRow, type DocumentVersionRow, type MasterEntry, type RegistryData, type ReturnHistoryEntry,
+} from './api'
 
-type DocumentRow = {
-  id: number; title: string; document_type: string | null; category: string | null
-  owner: string | null; owning_unit: string | null; base_code: string | null
-  display_code: string | null; revision_label: string; status: string
-  owning_unit_id: number; versions: VersionRow[]
-  audit_events: { id: number; event_type: string; target_type: string; from_state: string | null; to_state: string | null; actor: string | null; reason: string | null; occurred_at: string | null }[]
-  effective_date: string | null; retention_years: number | null; remarks: string | null
-}
-type VersionRow = {
-  id: number; revision_label: string; status: string; change_summary: string | null; proposed_effective_date: string | null; effective_date: string | null
-  created_at: string | null; available_actions: string[]; lifecycle_note: string | null; files: { id: number; original_filename: string; media_type: string; byte_size: number; sha256: string; uploaded_at: string | null; is_current: boolean; validation_runs?: { run_number: number; status: string; code_source: string | null; extracted_code: string | null; findings: { rule: string; result: string; detail?: unknown }[] }[] }[]
-  workflow: { step: string | null; step_no: number | null; label: string | null; action_type: string | null; decisions: string[]; can_decide: boolean; waiting_on: string | null; pass_no: number; completed: boolean }
-  decision_reason?: string | null
-  return_reason: { decision_type: string; label: string; step_no: number | null; step_label: string | null; reason: string | null; decided_at: string | null; actor: string | null } | null
-  distributions: { id: number; issued_at: string | null; issued_by: string | null; targets: string[]; recipients: { id: number; user_id: number; name: string; acknowledgment_required: boolean; status: string; due_at: string | null; acknowledged_at: string | null; acknowledged_by: string | null; can_acknowledge: boolean; can_exempt: boolean }[] }[]
-}
 type Option = { id: number; name: string; unit_type?: string; parent_service_id?: number; code?: string; source_group?: string }
-type RegistryData = {
-  data: DocumentRow[]; can_assign_code: boolean; can_distribute: boolean; can_view_master_code_register: boolean; create_units: Option[]
-  document_types: Option[]; categories: Option[]
-}
 type CodeData = { services: Option[]; section_units: Option[]; document_types: Option[] }
 type DistributionTargetOption = { target_type: 'organizational_unit' | 'role' | 'user'; id: number; label: string }
-type MasterEntry = { id: number; base_code: string; sequence_number: number; requested_at: string; assigned_at: string; document: { title: string; current_revision_label: string; owning_unit: { name: string } }; service_component: Option; section_component: Option; unit_component: Option | null; document_type_component: Option; assigned_by: { name: string } }
+type VersionRow = DocumentVersionRow
+type RegistrationFields = {
+  revision_kind: string
+  effective_date: string
+  retention_years: string
+  next_review_date: string
+  revision_label: string
+  supersession_remark: string
+  supersession_remark_date: string
+}
 
 export type RegistryView = 'registry' | 'workflows' | 'tasks'
 
@@ -156,7 +148,6 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
         title: String(form.get('title') ?? ''), document_type_id: Number(form.get('document_type_id')),
         category_id: form.get('category_id') ? Number(form.get('category_id')) : null,
         owning_unit_id: Number(form.get('owning_unit_id')),
-        retention_years: form.get('retention_years') ? Number(form.get('retention_years')) : null,
         remarks: String(form.get('remarks') || '') || null,
       })
       formElement.reset(); await refresh(); setNotice('Document request added to the register, awaiting code assignment.')
@@ -218,24 +209,47 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     const form = new FormData(event.currentTarget)
     try {
       await authUpload(`/documents/${document.id}/versions/${version.id}/files`, form)
-      await refresh(); setNotice(`Replacement files saved for revision ${version.revision_label}; checks reran and prior findings remain in history.`)
+      await refresh(); setNotice(`Replacement files saved for ${revisionText(version)}; checks reran and prior findings remain in history.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not replace the current files.') }
     finally { setBusy(false) }
   }
 
-  async function lifecycleAction(event: FormEvent<HTMLFormElement>, document: DocumentRow, version: VersionRow) {
-    event.preventDefault(); setBusy(true); setError(''); setNotice('')
+  async function submitVersion(event: FormEvent<HTMLFormElement>, document: DocumentRow, version: VersionRow) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice(''); setFieldErrors({})
     const form = new FormData(event.currentTarget)
-    const action = String(form.get('action') ?? '')
     try {
       await authRequest(`/documents/${document.id}/versions/${version.id}/actions`, 'POST', {
-        action,
+        action: 'submit',
         reason: String(form.get('reason') || '') || null,
-        effective_date: String(form.get('effective_date') || '') || null,
       })
-      await refresh(); setNotice(`Recorded ${action.replaceAll('_', ' ')} for revision ${version.revision_label}.`)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not record the lifecycle action.') }
-    finally { setBusy(false) }
+      await refresh(); setNotice(`Submitted ${document.title} for Division: Review.`)
+    } catch (reason) {
+      setFieldErrors(firstFieldErrors(reason))
+      setError(reason instanceof Error ? reason.message : 'Could not submit the version.')
+    } finally { setBusy(false) }
+  }
+
+  async function registerVersion(document: DocumentRow, version: VersionRow, fields: RegistrationFields) {
+    setBusy(true); setError(''); setNotice(''); setFieldErrors({})
+    try {
+      await authRequest(`/documents/${document.id}/versions/${version.id}/actions`, 'POST', {
+        action: 'register',
+        effective_date: fields.effective_date,
+        retention_years: Number(fields.retention_years),
+        next_review_date: fields.next_review_date || null,
+        revision_kind: fields.revision_kind || null,
+        revision_label: fields.revision_label || null,
+        supersession_remark: fields.supersession_remark || null,
+        supersession_remark_date: fields.supersession_remark_date || null,
+      })
+      await refresh()
+      setNotice(`Registered ${document.title}. The Rev label and registration dates are now recorded.`)
+    } catch (reason) {
+      // Field-level messages, including the explicit revision_label request when
+      // the previous released label cannot be parsed.
+      setFieldErrors(firstFieldErrors(reason))
+      setError(reason instanceof Error ? reason.message : 'Could not register the document.')
+    } finally { setBusy(false) }
   }
 
   async function workflowDecision(event: FormEvent<HTMLFormElement>, document: DocumentRow, version: VersionRow) {
@@ -255,7 +269,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     }
     try {
       await authRequest(`/documents/${document.id}/versions/${version.id}/workflow-decisions`, 'POST', { decision_type: decisionType, comment: comment || null })
-      await refresh(); setNotice(`Recorded ${label} for revision ${version.revision_label} of ${document.title}.`)
+      await refresh(); setNotice(`Recorded ${label} for ${revisionText(version)} of ${document.title}.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not record the workflow decision.') }
     finally { setBusy(false) }
   }
@@ -273,7 +287,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
         due_at: String(form.get('due_at') || '') || null,
         targets,
       })
-      await refresh(); setNotice(`Distributed revision ${version.revision_label} of ${document.title} to ${targets.length} target(s).`)
+      await refresh(); setNotice(`Distributed ${revisionText(version)} of ${document.title} to ${targets.length} target(s).`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not issue the distribution.') }
     finally { setBusy(false) }
   }
@@ -282,7 +296,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     setBusy(true); setError(''); setNotice('')
     try {
       await authRequest(`/distribution-recipients/${recipientId}/acknowledge`, 'POST', {})
-      await refresh(); setNotice(`Acknowledged receipt of revision ${version.revision_label} of ${document.title}.`)
+      await refresh(); setNotice(`Acknowledged receipt of ${revisionText(version)} of ${document.title}.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not acknowledge receipt.') }
     finally { setBusy(false) }
   }
@@ -292,7 +306,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     const form = new FormData(event.currentTarget)
     try {
       await authRequest(`/distribution-recipients/${recipientId}/exempt`, 'POST', { reason: String(form.get('reason') ?? '').trim() })
-      await refresh(); setNotice(`Exempted one recipient from acknowledgment for revision ${version.revision_label} of ${document.title}.`)
+      await refresh(); setNotice(`Exempted one recipient from acknowledgment for ${revisionText(version)} of ${document.title}.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not exempt acknowledgment.') }
     finally { setBusy(false) }
   }
@@ -302,7 +316,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
   if (accessDenied) return <section className="panel registry-panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section>
   // A document belongs on the review screen when the viewer can decide the current
   // step or confirm release. Release is step 5 of the same workflow, not a decision.
-  const openForViewer = (version: VersionRow) => version.workflow.can_decide || version.available_actions.includes('release')
+  const openForViewer = (version: VersionRow) => version.workflow.can_decide || version.available_actions.includes('register')
   const rows = view === 'workflows'
     ? (registry?.data.filter((document) => document.versions.some(openForViewer)) ?? [])
     : view === 'tasks'
@@ -320,22 +334,36 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     return <div className="registry-detail">
       <div className="registry-detail-head">
         <h3>Versions and actions</h3>
-        <p>{document.display_code ?? 'Awaiting official code'} · {document.versions.length === 0 ? 'No versions recorded yet.' : `${document.versions.length} recorded version${document.versions.length === 1 ? '' : 's'}.`}</p>
+        <p>{document.display_code ?? 'Awaiting official code'} · {document.revision_status === 'pending_registration' ? 'Pending registration' : 'Registered'} · {document.versions.length === 0 ? 'No versions recorded yet.' : `${document.versions.length} recorded version${document.versions.length === 1 ? '' : 's'}.`}</p>
       </div>
+      {document.workflow_warning && <p className="registry-message registry-error" role="alert">{document.workflow_warning}</p>}
+      {document.revision_status === 'registered' && <section className="panel document-control-register" aria-labelledby={`dcr-${document.id}`}>
+        <h3 id={`dcr-${document.id}`}>Document Control Register</h3>
+        <p className="form-hint">Read-only Annex 1 row, assembled from the stored registration record.</p>
+        <div className="registry-table-wrap"><table className="registry-table"><tbody>
+          <tr><th scope="row">Code and version</th><td>{document.display_code ?? '—'}</td></tr>
+          <tr><th scope="row">Title</th><td>{document.title}</td></tr>
+          <tr><th scope="row">Type</th><td>{document.document_type ?? '—'}</td></tr>
+          <tr><th scope="row">Origination</th><td>{document.owning_unit ?? '—'}</td></tr>
+          <tr><th scope="row">Date of Effectivity</th><td>{effectiveFromText(document) ?? '—'}</td></tr>
+          <tr><th scope="row">Date Registered</th><td>{document.registered_at ? new Date(document.registered_at).toLocaleDateString() : '—'}</td></tr>
+          <tr><th scope="row">Retention period</th><td>{document.retention_years !== null ? `${document.retention_years} year(s)` : '—'}</td></tr>
+          <tr><th scope="row">Next review</th><td>{document.next_review_date ?? '—'}</td></tr>
+          <tr><th scope="row">Remarks</th><td>{document.remarks ?? '—'}</td></tr>
+          <tr><th scope="row">Registered by (KMT)</th><td>{document.registered_by ?? '—'}</td></tr>
+        </tbody></table></div>
+      </section>}
       {document.versions.map((version) => <article className="version-card" key={version.id}>
         <div className="version-head">
-          <strong>Revision {version.revision_label}</strong>
+          <strong>{revisionText(version)}</strong>
           <span className={`stamp stamp-${statusTone(version.status)}`}>{readableStatus(version.status)}</span>
         </div>
-        <small>{version.effective_date ? `Effective ${version.effective_date}` : 'No effective date recorded'}</small>
+        <small>{version.is_effective_from_future && version.effective_from ? `Effective from ${version.effective_from}` : version.effective_date ? `Effective ${version.effective_date}` : version.revision_status === 'pending_registration' ? 'No Rev until KMT registers this version' : 'No effective date recorded'}</small>
+        {version.next_review_date && <small>Next review {version.next_review_date}</small>}
         {version.change_summary && <p>{version.change_summary}</p>}
         {version.lifecycle_note && <small className="lifecycle-note">{version.lifecycle_note}</small>}
         {(version.workflow.step_no !== null || version.status === 'returned_for_revision') && <WorkflowProgress version={version} />}
-        {version.return_reason && <section className="panel return-reason" aria-labelledby={`return-${version.id}`}>
-          <h4 id={`return-${version.id}`}>{version.return_reason.label}</h4>
-          <p>{version.return_reason.reason ?? 'No reason was recorded.'}</p>
-          <small>{version.return_reason.step_label ? `${version.return_reason.step_label} · ` : ''}{version.return_reason.actor ?? 'Recorded'}{version.return_reason.decided_at ? ` · ${new Date(version.return_reason.decided_at).toLocaleString()}` : ''} · Revise the file and submit this version again.</small>
-        </section>}
+        {version.return_history.length > 0 && <ReturnHistory version={version} />}
 
         {(() => {
           const decisionVersions = document.versions.filter((item) => item.workflow.can_decide || item.decision_reason)
@@ -349,7 +377,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
               }
               const reasonOptions = state.decisions.filter((decision) => NEGATIVE_DECISIONS.has(decision)).map((decision) => decisionLabel(state.step, decision))
               return <form key={decisionVersion.id} className="decision-form" onSubmit={(event) => workflowDecision(event, document, decisionVersion)}>
-                <p><strong>{state.label}</strong> is waiting for you on revision {decisionVersion.revision_label}.</p>
+                <p><strong>{state.label}</strong> is waiting for you on {revisionText(decisionVersion)}.</p>
                 <small>{state.waiting_on}{state.pass_no > 1 ? ` · Review pass ${state.pass_no}` : ''}</small>
                 <label>Reason<textarea name="comment" rows={3} maxLength={4000} placeholder="Write the reason when correcting or rejecting this version" aria-invalid={decisionError?.versionId === decisionVersion.id ? true : undefined} aria-describedby={decisionError?.versionId === decisionVersion.id ? `decision-${decisionVersion.id}-help decision-${decisionVersion.id}-error` : `decision-${decisionVersion.id}-help`} /></label>
                 <p className="form-hint" id={`decision-${decisionVersion.id}-help`}>A written reason is required for {reasonOptions.join(' or ')}.</p>
@@ -367,12 +395,13 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
 
         {version.files.map((file) => <a key={file.id} href={`/api/document-files/${file.id}/download`}>{file.original_filename}<small>{(file.byte_size / 1048576).toFixed(2)} MiB · SHA-256 {file.sha256}</small></a>)}
         {canEditUnit && (version.status === 'draft' || version.status === 'returned_for_revision' || version.status === 'in_review') && <details className="version-upload"><summary>Replace current files and rerun checks</summary><form onSubmit={(event) => replaceFiles(event, document, version)} encType="multipart/form-data"><label>Corrected files (PDF, DOCX, XLSX, JPEG, PNG; up to {uploadLimitLabel} each)<input type="file" name="files[]" multiple required accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" /></label><button className="button button-primary" disabled={busy}>Replace current file set</button></form></details>}
-        {!!version.available_actions.length && <div className="lifecycle-actions">{version.available_actions.map((action) => <form key={action} onSubmit={(event) => lifecycleAction(event, document, version)}><input type="hidden" name="action" value={action} />{action === 'return_for_revision' && <><textarea name="reason" rows={2} required placeholder="Reason for return" aria-describedby={`lifecycle-${version.id}-${action}-help`} /><p className="form-hint" id={`lifecycle-${version.id}-${action}-help`}>{'The reason is recorded against this version.'}</p></>}{(action === 'propose_effective_date' || action === 'confirm_effective_date') && <label>{action === 'propose_effective_date' ? 'Proposed effective date' : 'Confirm proposed effective date'}<input name="effective_date" type="date" required defaultValue={action === 'confirm_effective_date' ? version.proposed_effective_date ?? '' : ''} /></label>}<button className="button button-secondary" disabled={busy}>{busy ? 'Recording…' : action.replaceAll('_', ' ')}</button></form>)}</div>}
+        {version.available_actions.includes('submit') && <div className="lifecycle-actions"><form onSubmit={(event) => submitVersion(event, document, version)}><label>Submission note (optional)<textarea name="reason" rows={2} maxLength={4000} /></label><button className="button button-primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit for Division: Review'}</button></form></div>}
+        {version.available_actions.includes('register') && <RegistrationForm document={document} version={version} busy={busy} fieldErrors={fieldErrors} onSubmit={(fields) => void registerVersion(document, version, fields)} />}
       </article>)}
 
       <div className="registry-detail-forms">
         {canUpload && <details className="version-upload"><summary>{document.versions.length ? 'Upload revision' : 'Upload first draft'}</summary><form onSubmit={(event) => uploadVersion(event, document)} encType="multipart/form-data">
-          {document.versions.length > 0 && <><label>Revision type<select name="revision_kind" required defaultValue=""><option value="" disabled>Select revision type</option><option value="minor">Minor (+0.1)</option><option value="major">Major (next .0)</option></select></label><label>Change summary<textarea name="change_summary" rows={2} required maxLength={4000} /></label></>}
+          {document.versions.length > 0 && <label>Change summary<textarea name="change_summary" rows={2} required maxLength={4000} /></label>}
           <label>Files (PDF, DOCX, XLSX, JPEG, PNG; up to {uploadLimitLabel} each)<input type="file" name="files[]" multiple required accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" /></label>
           <button className="button button-primary" disabled={busy}>{busy ? 'Saving draft…' : 'Save draft version'}</button>
         </form></details>}
@@ -393,13 +422,12 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     {notice && <p className="registry-message registry-success" role="status">{notice}</p>}
 
     {isRegister && !!registry?.create_units.length && <form className="panel registry-create" onSubmit={createDocument}>
-      <div className="panel-heading"><div><h2>Register a document</h2><p>Requests begin at revision 1.0 and await official code assignment.</p></div></div>
+      <div className="panel-heading"><div><h2>Register a document</h2><p>Requests await official code assignment; the Rev is assigned when KMT registers the first release.</p></div></div>
       <label>Document title<input name="title" required maxLength={500} autoComplete="off" {...fieldErrorProps('title')} onChange={() => clearFieldError('title')} />{fieldError(fieldErrors, 'title')}</label>
       <div className="registry-form-grid">
         <label>Document type<select name="document_type_id" required defaultValue="" {...fieldErrorProps('document_type_id')} onChange={() => clearFieldError('document_type_id')}><option value="" disabled>Select type</option>{registry.document_types.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{fieldError(fieldErrors, 'document_type_id')}</label>
         <label>Category<select name="category_id" defaultValue="" {...fieldErrorProps('category_id')} onChange={() => clearFieldError('category_id')}><option value="">No category</option>{registry.categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{fieldError(fieldErrors, 'category_id')}</label>
         <label>Owning unit<select name="owning_unit_id" required defaultValue="" {...fieldErrorProps('owning_unit_id')} onChange={() => clearFieldError('owning_unit_id')}><option value="" disabled>Select unit</option>{registry.create_units.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{fieldError(fieldErrors, 'owning_unit_id')}</label>
-        <label>Retention period (years)<input name="retention_years" type="number" min="0" max="65535" inputMode="numeric" autoComplete="off" {...fieldErrorProps('retention_years')} onChange={() => clearFieldError('retention_years')} />{fieldError(fieldErrors, 'retention_years')}</label>
       </div>
       <label>Remarks<textarea name="remarks" rows={2} maxLength={4000} autoComplete="off" {...fieldErrorProps('remarks')} onChange={() => clearFieldError('remarks')} />{fieldError(fieldErrors, 'remarks')}</label>
       <button className="button button-primary" disabled={busy}>{busy ? 'Adding…' : 'Add to register'}</button>
@@ -425,11 +453,11 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
               const open = expandedId === document.id
               return <Fragment key={document.id}>
                 <tr>
-                  <th scope="row" className="registry-code"><strong>{document.display_code ?? 'Awaiting code'}</strong><small>Rev {latest?.revision_label ?? '—'}</small></th>
+                  <th scope="row" className="registry-code"><strong>{document.display_code ?? 'Awaiting code'}</strong><small>{latest ? revisionText(latest) : 'No version yet'}</small></th>
                   <td>{document.title}<small>{document.document_type ?? 'Type not recorded'}{document.category ? ` · ${document.category}` : ''}</small></td>
                   <td>{document.owner ?? 'Owner not recorded'}<small>{document.owning_unit ?? 'No owning unit recorded'}</small></td>
                   <td><span className={`stamp stamp-${statusTone(document.status)}`}>{readableStatus(document.status)}</span></td>
-                  <td className="is-date">{document.effective_date ?? '—'}</td>
+                  <td className="is-date">{effectiveFromText(document) ?? '—'}</td>
                   <td className="registry-row-actions"><button className="button button-secondary" type="button" aria-expanded={open} aria-controls={`document-detail-${document.id}`} onClick={() => setExpandedId(open ? null : document.id)}>{open ? 'Hide details' : 'Details'}</button></td>
                 </tr>
                 {open && <tr className="registry-detail-row"><td colSpan={6} id={`document-detail-${document.id}`}>{renderDetails(document)}</td></tr>}
@@ -440,12 +468,92 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
       </div>}
     </section>
 
-    {isRegister && registry?.data.some((document) => document.versions.some((version) => version.files.some((file) => file.validation_runs?.length))) && <section className="panel registry-panel"><div className="panel-heading"><div><h2>Submission check results</h2><p>Automatic findings are tied to each exact uploaded file and validation run.</p></div></div>{registry.data.flatMap((document) => document.versions.flatMap((version) => version.files.flatMap((file) => (file.validation_runs ?? []).map((run) => <article className="detail-record check-run" key={`${file.id}-${run.run_number}`}><div className="check-run-head"><strong>{document.title} · Rev {version.revision_label} · {file.original_filename}</strong><small>Run {run.run_number}: {readableStatus(run.status)}{run.code_source ? ` · code ${run.code_source}` : ''}{run.extracted_code ? ` · ${run.extracted_code}` : ''}</small></div><ul className="check-findings">{run.findings.map((finding, index) => { const detail = formatFindingDetail(finding.rule, finding.detail); return <li className="check-finding" key={`${finding.rule}-${index}`}><span className="check-finding-name">{readableStatus(finding.rule.replaceAll('_', ' '))}</span><span className={`stamp stamp-${findingTone(finding.result)}`}>{readableStatus(finding.result)}</span>{detail && <span className="check-finding-detail">{detail}</span>}</li> })}</ul></article>))))}</section>}
+    {isRegister && registry?.data.some((document) => document.versions.some((version) => version.files.some((file) => file.validation_runs?.length))) && <section className="panel registry-panel"><div className="panel-heading"><div><h2>Submission check results</h2><p>Automatic findings are tied to each exact uploaded file and validation run.</p></div></div>{registry.data.flatMap((document) => document.versions.flatMap((version) => version.files.flatMap((file) => (file.validation_runs ?? []).map((run) => <article className="detail-record check-run" key={`${file.id}-${run.run_number}`}><div className="check-run-head"><strong>{document.title} · {revisionText(version)} · {file.original_filename}</strong><small>Run {run.run_number}: {readableStatus(run.status)}{run.code_source ? ` · code ${run.code_source}` : ''}{run.extracted_code ? ` · ${run.extracted_code}` : ''}</small></div><ul className="check-findings">{run.findings.map((finding, index) => { const detail = formatFindingDetail(finding.rule, finding.detail); return <li className="check-finding" key={`${finding.rule}-${index}`}><span className="check-finding-name">{readableStatus(finding.rule.replaceAll('_', ' '))}</span><span className={`stamp stamp-${findingTone(finding.result)}`}>{readableStatus(finding.result)}</span>{detail && <span className="check-finding-detail">{detail}</span>}</li> })}</ul></article>))))}</section>}
     {isRegister && !!registry?.data.some((document) => document.audit_events.length > 0) && <section className="panel registry-panel"><div className="panel-heading"><div><h2>Audit history</h2><p>Recorded actions for documents visible within your scope.</p></div></div><div className="audit-timeline">{registry.data.flatMap((document) => document.audit_events.map((event) => ({ ...event, documentTitle: document.title, code: document.display_code }))).map((event) => <article key={event.id} className="audit-event"><span className="audit-event-mark" /><div><strong>{event.event_type.replaceAll('.', ' ').replaceAll('_', ' ')}</strong><p>{event.documentTitle}{event.code ? ` · ${event.code}` : ''}</p>{event.from_state && event.to_state && <small>{event.from_state.replaceAll('_', ' ')} → {event.to_state.replaceAll('_', ' ')}</small>}{event.reason && <small>{event.reason}</small>}</div><time>{event.occurred_at ? new Date(event.occurred_at).toLocaleString() : ''}<small>{event.actor ?? 'System'}</small></time></article>)}</div></section>}
     {isRegister && masterEntries && <section className="panel registry-panel"><div className="panel-heading"><div><h2>Master Code Register</h2><p>Official code assignments maintained separately from document metadata.</p></div></div>
-      <div className="registry-table-wrap"><table className="registry-table"><thead><tr><th>Base code</th><th>Components</th><th>Document</th><th>Requested</th><th>Assigned by / date</th></tr></thead><tbody>{masterEntries.map((entry) => <tr key={entry.id}><td><strong>{entry.base_code}</strong><small>Rev {entry.document.current_revision_label}</small></td><td>{[entry.service_component, entry.section_component, entry.unit_component, entry.document_type_component].filter(Boolean).map((item) => item!.code).join(' / ')}</td><td>{entry.document.title}<small>{entry.document.owning_unit.name}</small></td><td>{new Date(entry.requested_at).toLocaleDateString()}</td><td>{entry.assigned_by.name}<small>{new Date(entry.assigned_at).toLocaleDateString()}</small></td></tr>)}</tbody></table></div>
+      <div className="registry-table-wrap"><table className="registry-table"><thead><tr><th>Base code</th><th>Components</th><th>Document</th><th>Requested</th><th>Assigned by / date</th></tr></thead><tbody>{masterEntries.map((entry) => <tr key={entry.id}><td><strong>{entry.display_code}</strong><small>{entry.revision_status === 'registered' ? 'Registered' : 'Pending registration'}</small></td><td>{[entry.service_component, entry.section_component, entry.unit_component, entry.document_type_component].filter(Boolean).map((item) => item!.code).join(' / ')}</td><td>{entry.document.title}<small>{entry.document.owning_unit.name}</small></td><td>{new Date(entry.requested_at).toLocaleDateString()}</td><td>{entry.assigned_by.name}<small>{new Date(entry.assigned_at).toLocaleDateString()}</small></td></tr>)}</tbody></table></div>
     </section>}
   </div>
+}
+
+/** Every return and rejection for this version, oldest first — not only the latest. */
+function ReturnHistory({ version }: { version: VersionRow }) {
+  return <section className="panel return-reason" aria-labelledby={`return-${version.id}`}>
+    <h4 id={`return-${version.id}`}>Return history ({version.return_history.length})</h4>
+    <ol className="return-history">
+      {version.return_history.map((entry: ReturnHistoryEntry, index: number) => <li key={`${entry.decided_at ?? 'unknown'}-${index}`}>
+        <strong>{entry.label}</strong>
+        <p>{entry.reason ?? 'No reason was recorded.'}</p>
+        <small>
+          {entry.step_label ? `${entry.step_label} · ` : ''}{entry.actor ?? 'Recorded'}
+          {entry.decided_at ? ` · ${new Date(entry.decided_at).toLocaleString()}` : ''}
+          {entry.pass_no > 0 ? ` · pass ${entry.pass_no}` : ''}
+        </small>
+      </li>)}
+    </ol>
+    <small>Revise the file and submit this version again; the next pass restarts at Division: Review.</small>
+  </section>
+}
+
+/** Step-5 registration form, with the server's field messages shown in place. */
+function RegistrationForm({
+  document, version, busy, fieldErrors, onSubmit,
+}: {
+  document: DocumentRow
+  version: VersionRow
+  busy: boolean
+  fieldErrors: Record<string, string>
+  onSubmit: (fields: RegistrationFields) => void
+}) {
+  const today = localDate()
+  const [effective, setEffective] = useState(today)
+  const [nextReview, setNextReview] = useState(addYears(today, 3))
+  const [nextReviewTouched, setNextReviewTouched] = useState(false)
+  const [revisionKind, setRevisionKind] = useState('')
+  const [retention, setRetention] = useState('')
+  const [revisionLabel, setRevisionLabel] = useState('')
+  const [remark, setRemark] = useState('')
+  const [remarkDate, setRemarkDate] = useState(today)
+  const isRevision = document.revision_status === 'registered'
+
+  function changeEffective(value: string) {
+    setEffective(value)
+    if (!nextReviewTouched) setNextReview(addYears(value, 3))
+  }
+
+  return <section className="lifecycle-actions registration-form" aria-labelledby={`register-${version.id}`}>
+    <h4 id={`register-${version.id}`}>Register and archive this version</h4>
+    <p className="form-hint">The Rev label, registration identity, Date of Effectivity, retention, and Next Review Date are recorded together. Nothing is assigned before this step.</p>
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      onSubmit({
+        revision_kind: isRevision ? revisionKind : '',
+        effective_date: effective,
+        retention_years: retention,
+        next_review_date: nextReview,
+        revision_label: revisionLabel,
+        supersession_remark: remark,
+        supersession_remark_date: remark === '' ? '' : remarkDate,
+      })
+    }}>
+      {isRevision && <label>Revision type<select value={revisionKind} onChange={(event) => setRevisionKind(event.target.value)} required aria-invalid={fieldErrors.revision_kind ? true : undefined}>
+        <option value="" disabled>Select revision type</option>
+        <option value="minor">Minor (+0.1)</option>
+        <option value="major">Major (next .0)</option>
+      </select>{fieldError(fieldErrors, 'revision_kind')}</label>}
+      <label>Date of Effectivity<input type="date" value={effective} onChange={(event) => changeEffective(event.target.value)} required aria-invalid={fieldErrors.effective_date ? true : undefined} />{fieldError(fieldErrors, 'effective_date')}</label>
+      <label>Retention period (years)<input type="number" min="0" max="65535" inputMode="numeric" value={retention} onChange={(event) => setRetention(event.target.value)} required aria-invalid={fieldErrors.retention_years ? true : undefined} />{fieldError(fieldErrors, 'retention_years')}</label>
+      <label>Next Review Date<input type="date" value={nextReview} onChange={(event) => { setNextReview(event.target.value); setNextReviewTouched(true) }} required aria-invalid={fieldErrors.next_review_date ? true : undefined} />{fieldError(fieldErrors, 'next_review_date')}</label>
+      <label>Revision label (only if the server asks)<input value={revisionLabel} onChange={(event) => setRevisionLabel(event.target.value)} placeholder="Example 1.1" autoComplete="off" aria-describedby={`register-${version.id}-label-help`} aria-invalid={fieldErrors.revision_label ? true : undefined} />{fieldError(fieldErrors, 'revision_label')}<small className="form-hint" id={`register-${version.id}-label-help`}>Required only when the previous released label cannot be parsed; the server never guesses it.</small></label>
+      <label>Superseded remark (optional)<select value={remark} onChange={(event) => setRemark(event.target.value)}>
+        <option value="">No remark</option>
+        <option value="SF">SF — Superseded-Reference</option>
+        <option value="SS">SS — Superseded-Shredded</option>
+      </select>{fieldError(fieldErrors, 'supersession_remark')}</label>
+      {remark !== '' && <label>Remark date<input type="date" value={remarkDate} onChange={(event) => setRemarkDate(event.target.value)} />{fieldError(fieldErrors, 'supersession_remark_date')}</label>}
+      <button className="button button-primary" disabled={busy}>{busy ? 'Registering…' : 'Register and archive'}</button>
+    </form>
+  </section>
 }
 
 /** The fixed five-step chain, with the step this version is waiting on highlighted. */
@@ -465,6 +573,35 @@ function WorkflowProgress({ version }: { version: VersionRow }) {
       })}
     </ol>
   </section>
+}
+
+/** No Rev exists before step-5 registration; never show a blank or a stale label. */
+function revisionText(version: { revision_label: string | null }) {
+  return version.revision_label ? `Rev ${version.revision_label}` : 'Pending registration'
+}
+
+function localDate(offsetDays = 0) {
+  const date = new Date()
+  date.setDate(date.getDate() + offsetDays)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function addYears(value: string, years: number) {
+  if (!value) return ''
+  const date = new Date(`${value}T00:00:00`)
+  date.setFullYear(date.getFullYear() + years)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function effectiveFromText(row: { is_effective_from_future: boolean; effective_from: string | null; effective_date: string | null }) {
+  if (row.is_effective_from_future && row.effective_from) return `Effective from ${row.effective_from}`
+  return row.effective_date ?? null
 }
 
 function fieldError(errors: Record<string, string>, name: string) {

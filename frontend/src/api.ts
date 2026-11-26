@@ -1,5 +1,159 @@
 export const uploadLimitLabel = import.meta.env.MODE === 'ngrok' ? '2 MiB' : '50 MiB'
 
+/** A single return or rejection in a version's full history. */
+export type ReturnHistoryEntry = {
+  decision_type: string
+  label: string
+  step_no: number | null
+  step_label: string | null
+  pass_no: number
+  reason: string | null
+  decided_at: string | null
+  actor: string | null
+}
+
+export type WorkflowState = {
+  step: string | null
+  step_no: number | null
+  label: string | null
+  action_type: string | null
+  decisions: string[]
+  can_decide: boolean
+  waiting_on: string | null
+  pass_no: number
+  completed: boolean
+}
+
+export type ValidationRun = {
+  run_number: number
+  status: string
+  code_source: string | null
+  extracted_code: string | null
+  findings: { rule: string; result: string; detail?: unknown }[]
+}
+
+export type VersionFile = {
+  id: number
+  original_filename: string
+  media_type: string
+  byte_size: number
+  sha256: string
+  uploaded_at: string | null
+  is_current: boolean
+  validation_runs?: ValidationRun[]
+}
+
+export type DistributionRecipient = {
+  id: number
+  user_id: number
+  name: string
+  acknowledgment_required: boolean
+  status: string
+  due_at: string | null
+  acknowledged_at: string | null
+  acknowledged_by: string | null
+  can_acknowledge: boolean
+  can_exempt: boolean
+}
+
+export type DocumentVersionRow = {
+  id: number
+  sequence_no: number
+  /** Null until step-5 registration; show "Pending registration" instead of a Rev. */
+  revision_label: string | null
+  version_code: string | null
+  revision_status: 'pending_registration' | 'registered'
+  status: string
+  change_summary: string | null
+  proposed_effective_date: string | null
+  effective_date: string | null
+  next_review_date: string | null
+  effective_from: string | null
+  is_effective_from_future: boolean
+  superseded_at: string | null
+  supersession_remark: string | null
+  supersession_remark_date: string | null
+  created_at: string | null
+  available_actions: string[]
+  lifecycle_note: string | null
+  files: VersionFile[]
+  workflow: WorkflowState
+  decision_reason?: string | null
+  return_reason: ReturnHistoryEntry | null
+  return_history: ReturnHistoryEntry[]
+  distributions: {
+    id: number
+    issued_at: string | null
+    issued_by: string | null
+    targets: string[]
+    recipients: DistributionRecipient[]
+  }[]
+}
+
+export type DocumentRow = {
+  id: number
+  title: string
+  document_type: string | null
+  category: string | null
+  owner: string | null
+  owning_unit: string | null
+  base_code: string | null
+  code_assigned_at: string | null
+  display_code: string | null
+  revision_label: string | null
+  revision_status: 'pending_registration' | 'registered'
+  version_code: string | null
+  status: string
+  workflow_warning: string | null
+  owning_unit_id: number
+  versions: DocumentVersionRow[]
+  audit_events: {
+    id: number
+    event_type: string
+    target_type: string
+    from_state: string | null
+    to_state: string | null
+    actor: string | null
+    reason: string | null
+    occurred_at: string | null
+  }[]
+  effective_date: string | null
+  next_review_date: string | null
+  effective_from: string | null
+  is_effective_from_future: boolean
+  retention_years: number | null
+  registered_at: string | null
+  registered_by: string | null
+  remarks: string | null
+}
+
+export type RegistryData = {
+  data: DocumentRow[]
+  can_assign_code: boolean
+  can_distribute: boolean
+  can_view_master_code_register: boolean
+  create_units: { id: number; name: string; unit_type?: string }[]
+  document_types: { id: number; name: string }[]
+  categories: { id: number; name: string }[]
+}
+
+export type MasterEntry = {
+  id: number
+  base_code: string
+  sequence_number: number
+  requested_at: string
+  assigned_at: string
+  revision_label: string | null
+  revision_status: 'pending_registration' | 'registered'
+  display_code: string
+  document: { title: string; current_revision_label: string | null; owning_unit: { name: string } }
+  service_component: { id: number; code: string; name: string }
+  section_component: { id: number; code: string; name: string }
+  unit_component: { id: number; code: string; name: string } | null
+  document_type_component: { id: number; code: string; name: string }
+  assigned_by: { name: string }
+}
+
 /** An API failure that keeps the status and the per-field validation messages. */
 export class ApiError extends Error {
   readonly status: number

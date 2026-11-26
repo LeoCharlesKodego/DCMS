@@ -4,6 +4,21 @@ import { authRequest } from './api'
 type Notice = { id: number; title: string; body: string; event_type: string; read_at: string | null; created_at: string }
 type Result = { data: Notice[]; unread_count: number }
 
+/** Readable labels for the workflow and distribution event types. */
+const EVENT_LABELS: Record<string, string> = {
+  'workflow.step_ready': 'Workflow action ready',
+  'workflow.returned_for_revision': 'Returned for revision',
+  'workflow.rejected': 'Rejected',
+  'workflow.registered': 'Registered',
+  'distribution.issued': 'Distribution',
+  'distribution.acknowledged': 'Receipt acknowledged',
+  'distribution.exempted': 'Acknowledgment exempted',
+}
+
+function eventLabel(eventType: string) {
+  return EVENT_LABELS[eventType] ?? eventType.replaceAll('.', ' · ').replaceAll('_', ' ')
+}
+
 // Popover API is Baseline Newly available. Without it the panel falls back to a
 // fixed, state-driven overlay with its own Escape and outside-click handling.
 const POPOVER_SUPPORTED = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover')
@@ -137,6 +152,7 @@ export default function NotificationCenter() {
                     <strong>{item.title}</strong>
                     {isUnread && <span className="notification-unread-label">Unread</span>}
                   </div>
+                  <span className="notification-event-label">{eventLabel(item.event_type)}</span>
                   <span>{item.body}</span>
                   <small><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></small>
                   {isUnread && (

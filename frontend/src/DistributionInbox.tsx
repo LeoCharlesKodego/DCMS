@@ -5,7 +5,7 @@ type InboxItem = {
   recipient_id: number
   distribution_id: number
   document_title: string
-  revision_label: string
+  revision_label: string | null
   document_version_id: number
   issued_at: string | null
   issued_by: string | null
@@ -89,7 +89,7 @@ export default function DistributionInbox() {
     try {
       await authRequest(`/distribution-recipients/${item.recipient_id}/acknowledge`, 'POST', {})
       await refresh()
-      setNotice(`Receipt acknowledged for ${item.document_title}, revision ${item.revision_label}.`)
+      setNotice(`Receipt acknowledged for ${item.document_title}, ${item.revision_label ? `Rev ${item.revision_label}` : 'pending registration'}.`)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not acknowledge receipt.') }
     finally { setBusyId(null) }
   }
@@ -120,7 +120,7 @@ export default function DistributionInbox() {
               {items.map((item) => <tr key={item.recipient_id}>
                 <th scope="row">
                   <strong>{item.document_title}</strong>
-                  <small>Rev {item.revision_label} · issued by {item.issued_by ?? 'KMT'}</small>
+                  <small>{item.revision_label ? `Rev ${item.revision_label}` : 'Pending registration'} · issued by {item.issued_by ?? 'KMT'}</small>
                 </th>
                 <td><span className={`stamp stamp-${statusTone(item.status)}`}>{readableStatus(item.status)}</span></td>
                 <td className="is-date"><time dateTime={item.issued_at ?? undefined} title={formatDateTime(item.issued_at)}>{formatDate(item.issued_at)}</time></td>
