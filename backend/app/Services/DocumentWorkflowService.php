@@ -19,17 +19,21 @@ use Illuminate\Validation\ValidationException;
  * 3. KMT verifies the submission checks, and may return it for correction.
  * 4. The MCC gives final approval, or rejects the version. A rejection is recorded
  *    as its own decision value and also starts a new pass at step 1.
- * 5. KMT confirms the effective date and releases the version.
+ * 5. KMT registers and archives the version. Registration assigns the Rev label,
+ *    records the effective date, retention, and next review date, and supersedes
+ *    the prior release.
  *
- * Approval stays separate from release. Decisions are append-only, and the audit
- * trail records every step change.
+ * Approval stays separate from registration. Decisions are append-only, and the
+ * audit trail records every step change.
  */
 class DocumentWorkflowService
 {
     public const STEP_DIVISION_HEAD = 'division_head_review';
     public const STEP_KMT_VERIFICATION = 'kmt_verification';
     public const STEP_MCC_APPROVAL = 'mcc_approval';
-    public const STEP_KMT_RELEASE = 'kmt_release';
+    // The stored step key keeps its historical value so existing rows and audit
+    // events stay valid; the step itself is now registration and archiving.
+    public const STEP_KMT_REGISTRATION = 'kmt_release';
 
     /** @var array<string, array{number: int, label: string, action: string, permission: string, permission_scope: string, waiting_on: string, decisions: list<string>}> */
     private const STEPS = [
@@ -60,10 +64,10 @@ class DocumentWorkflowService
             'waiting_on' => 'the Medical Center Chief',
             'decisions' => ['approved', 'returned_for_revision', 'rejected'],
         ],
-        self::STEP_KMT_RELEASE => [
+        self::STEP_KMT_REGISTRATION => [
             'number' => 5,
             'label' => 'KMT: Registration and Archiving',
-            'action' => 'release',
+            'action' => 'registration',
             'permission' => 'document.release.registered',
             'permission_scope' => 'institution',
             'waiting_on' => 'KMT: Registration and Archiving',
@@ -81,7 +85,7 @@ class DocumentWorkflowService
     {
         $stepKey = $version->workflow_step;
         $step = $stepKey === null ? null : (self::STEPS[$stepKey] ?? null);
-        $canDecide = $step !== null && $actor !== null && $step['action'] !== 'release'
+        $canDecide = $step !== null && $actor !== null && $step['action'] !== 'registration'
             && $this->canActOnStep($version, $version->document, $actor, $step);
 
         return [
@@ -93,7 +97,7 @@ class DocumentWorkflowService
             'can_decide' => $canDecide,
             'waiting_on' => $step['waiting_on'] ?? null,
             'pass_no' => (int) $version->workflow_pass_no,
-            'completed' => $step === null && in_array($version->status, ['approved', 'scheduled', 'released', 'superseded'], true),
+            'completed' => $step === null && in_array($version->status, ['released', 'superseded'], true),
         ];
     }
 
@@ -118,7 +122,7 @@ class DocumentWorkflowService
             return 'You submitted this document, so you cannot decide it.';
         }
 
-        if ($step['action'] === 'release') {
+        if ($step['action'] === 'registration') {
             return $this->authorization->allows($actor, 'document.release.registered')
                 ? null
                 : 'This step is waiting on KMT: Registration and Archiving.';
@@ -134,10 +138,30 @@ class DocumentWorkflowService
     }
 
     /**
+     * Every return or rejection recorded for the version, oldest first, so the
+     * owner keeps the full history across passes (D-041).
+     *
+     * @return list<array{decision_type: string, label: string, step_no: int|null, step_label: string|null, pass_no: int, reason: string|null, decided_at: string|null, actor: string|null}>
+     */
+    public function returnHistoryFor(DocumentVersion $version): array
+    {
+        return DocumentWorkflowDecision::query()
+            ->with('actor:id,name')
+            ->where('document_version_id', $version->id)
+            ->whereIn('decision_type', ['returned_for_revision', 'rejected'])
+            ->orderBy('decided_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (DocumentWorkflowDecision $decision): array => $this->returnEntry($decision))
+            ->values()
+            ->all();
+    }
+
+    /**
      * The reason recorded for the most recent return or rejection, shown to the
      * document owner when a version comes back. Null while the version is in flow.
      *
-     * @return array{decision_type: string, label: string, step_no: int|null, step_label: string|null, reason: string|null, decided_at: string|null, actor: string|null}|null
+     * @return array{decision_type: string, label: string, step_no: int|null, step_label: string|null, pass_no: int, reason: string|null, decided_at: string|null, actor: string|null}|null
      */
     public function returnReasonFor(DocumentVersion $version): ?array
     {
@@ -145,18 +169,14 @@ class DocumentWorkflowService
             return null;
         }
 
-        $decision = DocumentWorkflowDecision::query()
-            ->with('actor:id,name')
-            ->where('document_version_id', $version->id)
-            ->whereIn('decision_type', ['returned_for_revision', 'rejected'])
-            ->orderByDesc('decided_at')
-            ->orderByDesc('id')
-            ->first();
+        $history = $this->returnHistoryFor($version);
 
-        if ($decision === null) {
-            return null;
-        }
+        return $history === [] ? null : $history[array_key_last($history)];
+    }
 
+    /** @return array{decision_type: string, label: string, step_no: int|null, step_label: string|null, pass_no: int, reason: string|null, decided_at: string|null, actor: string|null} */
+    private function returnEntry(DocumentWorkflowDecision $decision): array
+    {
         $step = self::STEPS[$decision->step_key] ?? null;
         $label = match (true) {
             $decision->decision_type === 'rejected' => 'Rejected',
@@ -170,6 +190,7 @@ class DocumentWorkflowService
             'label' => $label,
             'step_no' => $step['number'] ?? null,
             'step_label' => $step['label'] ?? null,
+            'pass_no' => (int) $decision->pass_no,
             'reason' => $decision->comment,
             'decided_at' => $decision->decided_at?->toISOString(),
             'actor' => $decision->actor?->name,
@@ -179,6 +200,12 @@ class DocumentWorkflowService
     /** Starts step 2, or opens the next pass after a return. */
     public function begin(DocumentVersion $version, Document $document, User $actor): void
     {
+        abort_unless(
+            $version->workflow_step === null && in_array($version->status, ['draft', 'returned_for_revision'], true),
+            409,
+            'Only a draft or a returned version can start the workflow. A corrected version always restarts at Division: Review.',
+        );
+
         $resubmission = (int) $version->workflow_pass_no > 0;
         $version->update([
             'status' => 'submitted',
@@ -208,7 +235,7 @@ class DocumentWorkflowService
             $stepKey = $locked->workflow_step;
             $step = $stepKey === null ? null : (self::STEPS[$stepKey] ?? null);
             abort_unless($step !== null, 409, 'This document is not waiting for a workflow decision.');
-            abort_unless($step['action'] !== 'release', 409, 'Release is recorded with the document release action.');
+            abort_unless($step['action'] !== 'registration', 409, 'Registration is recorded with the register action.');
             abort_unless(in_array($decisionType, $step['decisions'], true), 422, 'This decision does not match the current workflow step.');
             abort_unless($this->authorization->allows($actor, 'document.registry.view', (int) $document->owning_unit_id), 403, 'You do not have access to this document.');
             abort_unless($this->canActOnStep($locked, $document, $actor, $step), 403, 'Your active role assignment does not authorize this workflow step.');
@@ -263,7 +290,7 @@ class DocumentWorkflowService
             [$nextStatus, $nextStep, $eventType] = match ($stepKey) {
                 self::STEP_DIVISION_HEAD => ['in_review', self::STEP_KMT_VERIFICATION, 'version.reviewed'],
                 self::STEP_KMT_VERIFICATION => ['ready_for_approval', self::STEP_MCC_APPROVAL, 'version.verified'],
-                default => ['approved', self::STEP_KMT_RELEASE, 'version.approved'],
+                default => ['approved', self::STEP_KMT_REGISTRATION, 'version.approved'],
             };
 
             $locked->update(['status' => $nextStatus, 'workflow_step' => $nextStep]);
@@ -273,38 +300,31 @@ class DocumentWorkflowService
             ]);
 
             if ($stepKey === self::STEP_MCC_APPROVAL) {
-                $this->audit->record('document_version', $locked->id, $document, $actor, 'workflow.approved', self::STEP_MCC_APPROVAL, self::STEP_KMT_RELEASE);
+                $this->audit->record('document_version', $locked->id, $document, $actor, 'workflow.approved', self::STEP_MCC_APPROVAL, self::STEP_KMT_REGISTRATION);
             }
 
             return $decision;
         });
     }
 
-    /** Step 5: the release action records its own decision and clears the workflow step. */
-    public function recordRelease(DocumentVersion $version, Document $document, User $actor, ?string $comment = null): void
+    /** Step 5: the register action records its own decision and clears the workflow step. */
+    public function recordRegistration(DocumentVersion $version, Document $document, User $actor, ?string $comment = null): void
     {
-        if ($version->workflow_step === null) {
-            return;
-        }
+        abort_unless($version->workflow_step === self::STEP_KMT_REGISTRATION, 409, 'This version is not awaiting KMT registration.');
 
         $decision = DocumentWorkflowDecision::query()->create([
             'document_version_id' => $version->id,
-            'step_key' => self::STEP_KMT_RELEASE,
+            'step_key' => self::STEP_KMT_REGISTRATION,
             'pass_no' => (int) $version->workflow_pass_no,
             'actor_user_id' => $actor->id,
-            'decision_type' => 'released',
+            'decision_type' => 'registered',
             'comment' => $comment,
             'decided_at' => now(),
         ]);
-        $baseCode = $document->masterCodeRegisterEntry?->base_code;
-        $version->update([
-            'workflow_step' => null,
-            // The official version number is recorded only when KMT releases it.
-            'version_code' => $baseCode === null ? null : $baseCode.' Rev '.$version->revision_label,
-        ]);
-        $this->audit->record('document_workflow_decision', $decision->id, $document, $actor, 'workflow.decision_recorded', self::STEP_KMT_RELEASE, 'released', $comment, [
-            'step_key' => self::STEP_KMT_RELEASE,
-            'step_no' => self::STEPS[self::STEP_KMT_RELEASE]['number'],
+        $version->update(['workflow_step' => null]);
+        $this->audit->record('document_workflow_decision', $decision->id, $document, $actor, 'workflow.decision_recorded', self::STEP_KMT_REGISTRATION, 'registered', $comment, [
+            'step_key' => self::STEP_KMT_REGISTRATION,
+            'step_no' => self::STEPS[self::STEP_KMT_REGISTRATION]['number'],
             'pass_no' => (int) $version->workflow_pass_no,
         ]);
     }

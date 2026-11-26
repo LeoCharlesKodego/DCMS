@@ -55,9 +55,14 @@ class DocumentCodeAssignmentTest extends TestCase
             'document_id' => $document->id,
             'event_type' => 'code.assigned',
             'from_state' => 'pending_code',
-            'to_state' => 'registered',
+            'to_state' => 'code_assigned',
         ]);
-        $this->assertSame('registered', $document->fresh()->status);
+        $this->assertSame('code_assigned', $document->fresh()->status);
+        $this->assertSame($kmt->id, $document->fresh()->code_assigned_by_user_id);
+        $this->assertNotNull($document->fresh()->code_assigned_at);
+        // Code assignment is not registration; step 5 owns these fields.
+        $this->assertNull($document->fresh()->registered_at);
+        $this->assertNull($document->fresh()->registered_by_user_id);
     }
 
     public function test_an_account_without_the_code_assignment_permission_is_rejected(): void

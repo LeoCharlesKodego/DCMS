@@ -148,10 +148,11 @@ class DevSampleDocuments extends Command
         $workflow->recordDecision($releasedVersion, $divisionHead, 'reviewed', 'Sample: fictional Division Head review recorded.');
         $workflow->recordDecision($releasedVersion, $kmt, 'verified', 'Sample: fictional submission checks reviewed.');
         $workflow->recordDecision($releasedVersion, $mcc, 'approved', 'Sample: fictional final approval recorded.');
-        $today = now()->toDateString();
-        $lifecycle->act($releasedVersion->refresh(), $owner, 'propose_effective_date', null, $today);
-        $lifecycle->act($releasedVersion->refresh(), $kmtRelease, 'confirm_effective_date', null, $today);
-        $releasedVersion = $lifecycle->act($releasedVersion->refresh(), $kmtRelease, 'release');
+        $releasedVersion = $lifecycle->act($releasedVersion->refresh(), $kmtRelease, 'register', [
+            'effective_date' => now()->toDateString(),
+            'retention_years' => 7,
+            'next_review_date' => now()->addYears(3)->toDateString(),
+        ]);
         $distributions->issue($releasedVersion->refresh(), $kmtRelease, [
             'targets' => [['target_type' => 'user', 'target_id' => $staff->id]],
             'acknowledgment_required' => true,

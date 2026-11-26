@@ -12,7 +12,6 @@ use App\Services\DocumentAuditService;
 use App\Services\DocumentDistributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class DocumentVersionController extends Controller
 {
@@ -37,7 +36,6 @@ class DocumentVersionController extends Controller
         );
 
         $data = $request->validate([
-            'revision_kind' => ['nullable', Rule::in(['minor', 'major'])],
             'change_summary' => ['nullable', 'string', 'max:4000'],
             'files' => ['required', 'array', 'min:1'],
             'files.*' => ['required', 'file', 'mimes:pdf,docx,xlsx,jpg,jpeg,png', 'extensions:pdf,docx,xlsx,jpg,jpeg,png', 'max:'.config('app.upload_max_kb', 51200)],

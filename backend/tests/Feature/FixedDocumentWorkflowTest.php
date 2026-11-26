@@ -6,7 +6,7 @@ use App\Models\Document;
 use App\Models\DocumentCodeComponent;
 use App\Models\DocumentType;
 use App\Models\DocumentVersion;
-use App\Models\DocumentWorkflowDecision;
+use App\Models\Institution;
 use App\Models\OrganizationalUnit;
 use App\Models\Permission;
 use App\Models\Role;
@@ -14,15 +14,17 @@ use App\Models\User;
 use App\Services\DocumentLifecycleService;
 use App\Services\DocumentWorkflowService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
  * The single fixed ONP workflow: Process Owner submits, owning Division Head
- * reviews, KMT verifies, MCC approves, KMT confirms the effective date and
- * releases. It applies to every document type.
+ * reviews, KMT verifies formats, MCC approves, and KMT registers and archives.
+ * Rev/version assignment happens only at registration (D-041, D-042).
  */
 class FixedDocumentWorkflowTest extends TestCase
 {
@@ -34,7 +36,7 @@ class FixedDocumentWorkflowTest extends TestCase
         $this->withoutMiddleware(AuthenticateSession::class);
     }
 
-    public function test_the_division_head_then_kmt_then_mcc_are_required_in_order_and_approval_stays_separate_from_release(): void
+    public function test_the_fixed_steps_are_required_in_order_and_approval_stays_separate_from_registration(): void
     {
         $fixture = $this->fixture();
         $workflow = app(DocumentWorkflowService::class);
@@ -60,14 +62,15 @@ class FixedDocumentWorkflowTest extends TestCase
         $workflow->recordDecision($version->fresh(), $fixture['mcc'], 'approved');
 
         $this->assertSame('approved', $version->fresh()->status);
-        $this->assertSame(DocumentWorkflowService::STEP_KMT_RELEASE, $version->fresh()->workflow_step);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_REGISTRATION, $version->fresh()->workflow_step);
         $this->assertNotSame('released', $version->fresh()->status);
+        $this->assertNull($version->fresh()->revision_label);
         $this->assertDatabaseHas('audit_events', ['event_type' => 'workflow.approved', 'actor_user_id' => $fixture['mcc']->id]);
 
-        $releaseState = $workflow->stateFor($version->fresh(), $fixture['kmt']);
-        $this->assertSame(5, $releaseState['step_no']);
-        $this->assertFalse($releaseState['can_decide']);
-        $this->assertSame([], $releaseState['decisions']);
+        $registrationState = $workflow->stateFor($version->fresh(), $fixture['kmt']);
+        $this->assertSame(5, $registrationState['step_no']);
+        $this->assertFalse($registrationState['can_decide']);
+        $this->assertSame([], $registrationState['decisions']);
     }
 
     public function test_a_division_head_from_another_unit_cannot_decide_the_owning_units_document(): void
@@ -84,34 +87,83 @@ class FixedDocumentWorkflowTest extends TestCase
         $this->assertDatabaseCount('document_workflow_decisions', 0);
     }
 
-    public function test_a_division_head_return_needs_a_reason_and_sends_the_version_back_to_its_owner(): void
+    public function test_a_division_head_return_needs_a_reason(): void
     {
         $fixture = $this->fixture();
-        $workflow = app(DocumentWorkflowService::class);
 
         try {
-            $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'returned_for_revision');
+            app(DocumentWorkflowService::class)->recordDecision($fixture['version'], $fixture['divisionHead'], 'returned_for_revision');
             $this->fail('A return without a reason must be rejected.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('comment', $exception->errors());
         }
 
-        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'returned_for_revision', 'Please correct section 2.');
+        $this->assertSame('submitted', $fixture['version']->fresh()->status);
+    }
+
+    public function test_a_division_return_restarts_at_step_two_and_cannot_skip_to_mcc(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'returned_for_revision', 'Fix the scope section.');
+
+        $this->assertReturnedToOwner($fixture['version'], $fixture['document']);
+        $this->assertReturnHistoryContains($fixture['version'], 'Fix the scope section.', DocumentWorkflowService::STEP_DIVISION_HEAD, 1);
+
+        $workflow->begin($fixture['version']->fresh(), $fixture['document'], $fixture['owner']);
+        $this->assertResubmissionStartsAtStepTwo($fixture);
+        $this->assertDirectToMccIsRefused($fixture);
+    }
+
+    public function test_a_kmt_format_return_restarts_at_step_two_and_cannot_skip_to_mcc(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'returned_for_revision', 'Correct the document header.');
+
+        $this->assertReturnedToOwner($fixture['version'], $fixture['document']);
+        $this->assertReturnHistoryContains($fixture['version'], 'Correct the document header.', DocumentWorkflowService::STEP_KMT_VERIFICATION, 1);
+
+        $workflow->begin($fixture['version']->fresh(), $fixture['document'], $fixture['owner']);
+        $this->assertResubmissionStartsAtStepTwo($fixture);
+        $this->assertDirectToMccIsRefused($fixture);
+    }
+
+    public function test_an_mcc_return_restarts_at_step_two_and_cannot_skip_to_mcc(): void
+    {
+        $this->assertMccReturnRestartsAtStepTwo('returned_for_revision');
+    }
+
+    public function test_an_mcc_rejection_restarts_at_step_two_and_cannot_skip_to_mcc(): void
+    {
+        $this->assertMccReturnRestartsAtStepTwo('rejected');
+    }
+
+    private function assertMccReturnRestartsAtStepTwo(string $decision): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified', 'Checks resolved.');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], $decision, 'MCC '.$decision.' reason.');
 
         $returned = $fixture['version']->fresh();
         $this->assertSame('returned_for_revision', $returned->status);
         $this->assertNull($returned->workflow_step);
-        $this->assertDatabaseHas('audit_events', [
-            'event_type' => 'version.returned_for_revision',
-            'actor_user_id' => $fixture['divisionHead']->id,
+        $this->assertDatabaseHas('document_workflow_decisions', [
+            'document_version_id' => $returned->id,
+            'step_key' => DocumentWorkflowService::STEP_MCC_APPROVAL,
+            'pass_no' => 1,
+            'decision_type' => $decision,
         ]);
 
         $workflow->begin($returned, $fixture['document'], $fixture['owner']);
-
-        $this->assertSame(2, $fixture['version']->fresh()->workflow_pass_no);
-        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $fixture['version']->fresh()->workflow_step);
-        // The handler who returned the previous pass reviews the next one.
-        $this->assertTrue($workflow->stateFor($fixture['version']->fresh(), $fixture['divisionHead'])['can_decide']);
+        $this->assertResubmissionStartsAtStepTwo($fixture);
+        $this->assertDirectToMccIsRefused($fixture);
     }
 
     public function test_one_account_cannot_decide_two_steps_of_the_same_pass(): void
@@ -136,7 +188,7 @@ class FixedDocumentWorkflowTest extends TestCase
         }
     }
 
-    public function test_a_wrong_role_cannot_decide_step_three_step_four_or_release(): void
+    public function test_a_wrong_role_cannot_decide_step_three_step_four_or_register(): void
     {
         $fixture = $this->fixture();
         $workflow = app(DocumentWorkflowService::class);
@@ -156,20 +208,16 @@ class FixedDocumentWorkflowTest extends TestCase
 
         $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
 
-        // Step 5 release needs KMT release authority; the Division Head only reviews.
-        $today = now()->toDateString();
-        $lifecycle->act($fixture['version']->fresh(), $fixture['owner'], 'propose_effective_date', null, $today);
-        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'confirm_effective_date', null, $today);
-
+        // Step 5 registration needs KMT registration authority; the Division Head only reviews.
         try {
-            $lifecycle->act($fixture['version']->fresh(), $fixture['divisionHead'], 'release');
-            $this->fail('A Division Head must not release a document.');
+            $lifecycle->act($fixture['version']->fresh(), $fixture['divisionHead'], 'register', $this->registrationInput());
+            $this->fail('A Division Head must not register a document.');
         } catch (HttpException $exception) {
             $this->assertSame(403, $exception->getStatusCode());
         }
 
         $this->assertSame('approved', $fixture['version']->fresh()->status);
-        $this->assertSame(DocumentWorkflowService::STEP_KMT_RELEASE, $fixture['version']->fresh()->workflow_step);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_REGISTRATION, $fixture['version']->fresh()->workflow_step);
     }
 
     public function test_decisions_are_refused_out_of_order(): void
@@ -190,117 +238,269 @@ class FixedDocumentWorkflowTest extends TestCase
         $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
         $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
 
-        // Step 5 is release; it is recorded by the release action, not by a decision.
+        // Step 5 is registration; it is recorded by the register action, not by a decision.
         $this->decide($fixture['kmt'], $fixture['document'], $fixture['version']->fresh(), 'approved')->assertStatus(409);
-        $this->assertSame(DocumentWorkflowService::STEP_KMT_RELEASE, $fixture['version']->fresh()->workflow_step);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_REGISTRATION, $fixture['version']->fresh()->workflow_step);
     }
 
-    public function test_a_return_from_step_three_and_a_rejection_at_step_four_restart_at_step_one_and_repeat_the_division_head_review(): void
+    public function test_registration_cannot_skip_the_mcc_approval_step(): void
+    {
+        $fixture = $this->fixture();
+
+        try {
+            app(DocumentLifecycleService::class)->act($fixture['version'], $fixture['kmt'], 'register', $this->registrationInput());
+            $this->fail('Registration from step 2 must be refused.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $this->assertSame('submitted', $fixture['version']->fresh()->status);
+        $this->assertNull($fixture['version']->fresh()->revision_label);
+    }
+
+    public function test_no_rev_label_or_version_code_exists_before_registration(): void
     {
         $fixture = $this->fixture();
         $workflow = app(DocumentWorkflowService::class);
 
         $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
-        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'returned_for_revision', 'Correct the document header.');
-
-        $returned = $fixture['version']->fresh();
-        $this->assertSame('returned_for_revision', $returned->status);
-        $this->assertNull($returned->workflow_step);
-
-        // Step 1 again: the owner resubmits and pass 2 opens at step 2.
-        $workflow->begin($returned, $fixture['document'], $fixture['owner']);
-        $secondPass = $fixture['version']->fresh();
-        $this->assertSame(2, $secondPass->workflow_pass_no);
-        $this->assertSame('submitted', $secondPass->status);
-        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $secondPass->workflow_step);
-
-        // Step 2 is not skipped: KMT still cannot verify before the Division Head reviews again.
-        $this->decide($fixture['kmt'], $fixture['document'], $secondPass, 'verified')->assertStatus(422);
-
-        $workflow->recordDecision($secondPass, $fixture['divisionHead'], 'reviewed');
-        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
-
-        // Step 4 rejection is its own decision value and also starts a new pass at step 1.
-        $this->decide($fixture['mcc'], $fixture['document'], $fixture['version']->fresh(), 'rejected')->assertStatus(422);
-        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'rejected', 'Superseded by the new institutional policy.');
-
-        $rejected = $fixture['version']->fresh();
-        $this->assertSame('returned_for_revision', $rejected->status);
-        $this->assertNull($rejected->workflow_step);
-        $this->assertDatabaseHas('document_workflow_decisions', [
-            'document_version_id' => $rejected->id,
-            'step_key' => DocumentWorkflowService::STEP_MCC_APPROVAL,
-            'pass_no' => 2,
-            'decision_type' => 'rejected',
-            'actor_user_id' => $fixture['mcc']->id,
-        ]);
-        $this->assertDatabaseHas('document_workflow_decisions', [
-            'document_version_id' => $rejected->id,
-            'step_key' => DocumentWorkflowService::STEP_KMT_VERIFICATION,
-            'pass_no' => 1,
-            'decision_type' => 'returned_for_revision',
-        ]);
-        $this->assertDatabaseHas('audit_events', ['event_type' => 'version.rejected', 'actor_user_id' => $fixture['mcc']->id]);
-
-        $workflow->begin($rejected, $fixture['document'], $fixture['owner']);
-        $this->assertSame(3, $fixture['version']->fresh()->workflow_pass_no);
-        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $fixture['version']->fresh()->workflow_step);
-    }
-
-    public function test_no_official_version_number_is_recorded_before_step_five(): void
-    {
-        $fixture = $this->fixture();
-        $workflow = app(DocumentWorkflowService::class);
-        $lifecycle = app(DocumentLifecycleService::class);
-
-        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+        $this->assertNull($fixture['version']->fresh()->revision_label);
         $this->assertNull($fixture['version']->fresh()->version_code);
 
         $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
-        $this->assertNull($fixture['version']->fresh()->version_code);
+        $this->assertNull($fixture['version']->fresh()->revision_label);
 
         $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+        $this->assertNull($fixture['version']->fresh()->revision_label);
         $this->assertNull($fixture['version']->fresh()->version_code);
-        $this->assertSame(DocumentWorkflowService::STEP_KMT_RELEASE, $fixture['version']->fresh()->workflow_step);
-
-        $today = now()->toDateString();
-        $lifecycle->act($fixture['version']->fresh(), $fixture['owner'], 'propose_effective_date', null, $today);
-        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'confirm_effective_date', null, $today);
-        $this->assertNull($fixture['version']->fresh()->version_code);
-
-        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'release');
-
-        $this->assertSame('ONP-SRV-SEC-PROC-001 Rev 1.0', $fixture['version']->fresh()->version_code);
+        $this->assertNull($fixture['document']->fresh()->current_revision_label);
+        $this->assertNull($fixture['document']->fresh()->registered_at);
     }
 
-    public function test_kmt_may_verify_and_release_the_same_document_and_release_clears_the_workflow_step(): void
+    public function test_first_registration_assigns_rev_one_zero_and_records_the_registration_identity(): void
     {
-        $fixture = $this->fixture();
-        $workflow = app(DocumentWorkflowService::class);
-        $lifecycle = app(DocumentLifecycleService::class);
+        $fixture = $this->approvedFixture();
+        $version = app(DocumentLifecycleService::class)->act($fixture['version']->fresh(), $fixture['kmt'], 'register', [
+            'effective_date' => '2026-12-01',
+            'retention_years' => 7,
+            'next_review_date' => '2029-12-01',
+        ]);
 
-        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
-        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified');
-        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+        $this->assertSame('released', $version->status);
+        $this->assertSame('1.0', $version->revision_label);
+        $this->assertSame('ONP-SRV-SEC-PROC-001 Rev 1.0', $version->version_code);
+        $this->assertNull($version->workflow_step);
+        $this->assertSame('2026-12-01', $version->effective_date->format('Y-m-d'));
+        $this->assertSame('2029-12-01', $version->next_review_date->format('Y-m-d'));
 
-        $today = now()->toDateString();
-        $lifecycle->act($fixture['version']->fresh(), $fixture['owner'], 'propose_effective_date', null, $today);
-        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'confirm_effective_date', null, $today);
-
-        // The KMT account that verified may also release; there is no separation setting.
-        $this->assertContains('release', $lifecycle->availableActions($fixture['version']->fresh(), $fixture['kmt']));
-
-        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'release');
-
-        $released = $fixture['version']->fresh();
-        $this->assertSame('released', $released->status);
-        $this->assertNull($released->workflow_step);
+        $document = $fixture['document']->fresh();
+        $this->assertSame('active', $document->status);
+        $this->assertSame('1.0', $document->current_revision_label);
+        $this->assertSame(7, $document->retention_years);
+        $this->assertSame('2026-12-01', $document->effective_date->format('Y-m-d'));
+        $this->assertSame($fixture['kmt']->id, $document->registered_by_user_id);
+        $this->assertNotNull($document->registered_at);
         $this->assertDatabaseHas('document_workflow_decisions', [
-            'document_version_id' => $released->id,
-            'step_key' => DocumentWorkflowService::STEP_KMT_RELEASE,
+            'document_version_id' => $version->id,
+            'step_key' => DocumentWorkflowService::STEP_KMT_REGISTRATION,
+            'decision_type' => 'registered',
             'actor_user_id' => $fixture['kmt']->id,
-            'decision_type' => 'released',
         ]);
+    }
+
+    public function test_registration_records_every_document_control_register_field(): void
+    {
+        $fixture = $this->approvedFixture();
+        $version = app(DocumentLifecycleService::class)->act($fixture['version']->fresh(), $fixture['kmt'], 'register', [
+            'effective_date' => '2026-11-30',
+            'retention_years' => 5,
+            'next_review_date' => '2029-11-30',
+        ]);
+
+        $document = $fixture['document']->fresh()->load(['masterCodeRegisterEntry', 'documentType', 'owningUnit', 'registeredBy']);
+        // The Document Control Register row is assembled from these stored values:
+        // code and version, title, type, origination, effectivity, registered date,
+        // retention, remarks, and the registering KMT.
+        $this->assertSame('ONP-SRV-SEC-PROC-001 Rev 1.0', $version->version_code);
+        $this->assertSame($fixture['document']->title, $document->title);
+        $this->assertSame('Test type', $document->documentType->name);
+        $this->assertSame($fixture['unit']->name, $document->owningUnit->name);
+        $this->assertSame('2026-11-30', $document->effective_date->format('Y-m-d'));
+        $this->assertSame('2029-11-30', $document->next_review_date->format('Y-m-d'));
+        $this->assertSame(5, $document->retention_years);
+        $this->assertSame($fixture['kmt']->name, $document->registeredBy->name);
+        $this->assertSame('ONP-SRV-SEC-PROC-001', $document->masterCodeRegisterEntry->base_code);
+    }
+
+    public function test_registration_defaults_the_effective_date_and_next_review_date(): void
+    {
+        $fixture = $this->approvedFixture();
+        $version = app(DocumentLifecycleService::class)->act($fixture['version']->fresh(), $fixture['kmt'], 'register', [
+            'retention_years' => 3,
+        ]);
+
+        $today = now()->toDateString();
+        $this->assertSame($today, $version->effective_date->format('Y-m-d'));
+        $this->assertSame(now()->addYears(3)->toDateString(), $version->next_review_date->format('Y-m-d'));
+    }
+
+    public function test_registration_requires_retention_years(): void
+    {
+        $fixture = $this->approvedFixture();
+
+        try {
+            app(DocumentLifecycleService::class)->act($fixture['version']->fresh(), $fixture['kmt'], 'register', []);
+            $this->fail('Registration without retention years must be refused.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('retention_years', $exception->errors());
+        }
+
+        $this->assertSame('approved', $fixture['version']->fresh()->status);
+    }
+
+    public function test_a_revision_registration_uses_the_latest_released_label_and_kmt_revision_kind(): void
+    {
+        $fixture = $this->approvedFixture();
+        $lifecycle = app(DocumentLifecycleService::class);
+        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'register', ['retention_years' => 7]);
+
+        $minor = $this->newApprovedVersion($fixture['document'], 2);
+        $registered = $lifecycle->act($minor, $fixture['kmt'], 'register', ['retention_years' => 7, 'revision_kind' => 'minor']);
+        $this->assertSame('1.1', $registered->revision_label);
+
+        $major = $this->newApprovedVersion($fixture['document'], 3);
+        $registered = $lifecycle->act($major, $fixture['kmt'], 'register', ['retention_years' => 7, 'revision_kind' => 'major']);
+        $this->assertSame('2.0', $registered->revision_label);
+        $this->assertSame('ONP-SRV-SEC-PROC-001 Rev 2.0', $registered->version_code);
+        $this->assertSame('2.0', $fixture['document']->fresh()->current_revision_label);
+    }
+
+    public function test_a_revision_registration_requires_a_revision_kind_when_the_prior_label_is_parseable(): void
+    {
+        $fixture = $this->approvedFixture();
+        $lifecycle = app(DocumentLifecycleService::class);
+        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'register', ['retention_years' => 7]);
+
+        $next = $this->newApprovedVersion($fixture['document'], 2);
+
+        try {
+            $lifecycle->act($next, $fixture['kmt'], 'register', ['retention_years' => 7]);
+            $this->fail('A revision registration must require a revision kind.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('revision_kind', $exception->errors());
+        }
+
+        $this->assertNull($next->fresh()->revision_label);
+        $this->assertSame('approved', $next->fresh()->status);
+    }
+
+    public function test_an_unparseable_prior_label_requires_kmt_to_supply_the_new_label(): void
+    {
+        $fixture = $this->approvedFixture();
+        $lifecycle = app(DocumentLifecycleService::class);
+        $first = $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'register', ['retention_years' => 7]);
+        DocumentVersion::query()->whereKey($first->id)->update(['revision_label' => 'Rev 0']);
+
+        $next = $this->newApprovedVersion($fixture['document'], 2);
+
+        try {
+            $lifecycle->act($next, $fixture['kmt'], 'register', ['retention_years' => 7, 'revision_kind' => 'minor']);
+            $this->fail('An unparseable prior label must never be guessed.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('revision_label', $exception->errors());
+            $this->assertStringContainsString('explicitly', $exception->errors()['revision_label'][0]);
+            $this->assertStringContainsString('Rev 0', $exception->errors()['revision_label'][0]);
+        }
+
+        $registered = $lifecycle->act($next, $fixture['kmt'], 'register', ['retention_years' => 7, 'revision_label' => '1.1']);
+        $this->assertSame('1.1', $registered->revision_label);
+    }
+
+    public function test_a_duplicate_revision_label_is_a_validation_error_not_a_server_error(): void
+    {
+        $fixture = $this->approvedFixture();
+        $lifecycle = app(DocumentLifecycleService::class);
+        $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'register', ['retention_years' => 7]);
+
+        $next = $this->newApprovedVersion($fixture['document'], 2);
+
+        try {
+            $lifecycle->act($next, $fixture['kmt'], 'register', ['retention_years' => 7, 'revision_label' => '1.0']);
+            $this->fail('A duplicate revision label must be refused.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('revision_label', $exception->errors());
+        }
+
+        $this->assertSame('approved', $next->fresh()->status);
+        $this->assertNull($next->fresh()->revision_label);
+    }
+
+    public function test_registering_a_revision_supersedes_the_prior_release_and_records_an_sf_remark(): void
+    {
+        $fixture = $this->approvedFixture();
+        $lifecycle = app(DocumentLifecycleService::class);
+        $first = $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'register', ['retention_years' => 7]);
+
+        $next = $this->newApprovedVersion($fixture['document'], 2);
+        $registered = $lifecycle->act($next, $fixture['kmt'], 'register', [
+            'retention_years' => 7,
+            'revision_kind' => 'minor',
+            'supersession_remark' => 'SF',
+        ]);
+
+        $prior = $first->fresh();
+        $this->assertSame('superseded', $prior->status);
+        $this->assertNotNull($prior->superseded_at);
+        $this->assertSame('SF', $prior->supersession_remark);
+        $this->assertSame(Institution::localDate(), $prior->supersession_remark_date->format('Y-m-d'));
+        $this->assertSame('1.1', $registered->revision_label);
+        $this->assertDatabaseHas('audit_events', ['event_type' => 'version.superseded', 'target_id' => $prior->id]);
+    }
+
+    public function test_the_same_kmt_account_may_verify_and_register_and_registration_clears_the_step(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+        $lifecycle = app(DocumentLifecycleService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified', 'Checks resolved.');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+
+        $this->assertContains('register', $lifecycle->availableActions($fixture['version']->fresh(), $fixture['kmt']));
+
+        $registered = $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'register', ['retention_years' => 7]);
+
+        $this->assertSame('released', $registered->status);
+        $this->assertNull($registered->workflow_step);
+    }
+
+    public function test_a_draft_revision_no_longer_requires_or_accepts_a_revision_kind(): void
+    {
+        Storage::fake('local');
+        $fixture = $this->approvedFixture();
+        app(DocumentLifecycleService::class)->act($fixture['version']->fresh(), $fixture['kmt'], 'register', ['retention_years' => 7]);
+
+        $file = new UploadedFile(
+            base_path('../test-files/01-correct-procedure.pdf'),
+            'revision.pdf',
+            'application/pdf',
+            null,
+            true,
+        );
+
+        $this->actingAs($fixture['owner'])->postJson("/api/documents/{$fixture['document']->id}/versions", [
+            'change_summary' => 'No revision kind is sent or stored at draft creation.',
+            'revision_kind' => 'major',
+            'files' => [$file],
+        ])->assertCreated()->assertJsonPath('data.revision_label', null);
+
+        $version = DocumentVersion::query()
+            ->where('document_id', $fixture['document']->id)
+            ->orderByDesc('sequence_no')
+            ->first();
+        $this->assertNull($version->revision_label);
+        $this->assertNull($version->revision_kind);
     }
 
     public function test_the_same_workflow_applies_to_every_document_type_including_forms(): void
@@ -316,6 +516,76 @@ class FixedDocumentWorkflowTest extends TestCase
     {
         $this->postJson('/api/documents/1/versions/1/workflow-decisions', ['decision_type' => 'reviewed'])
             ->assertUnauthorized();
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function registrationInput(array $overrides = []): array
+    {
+        return $overrides + ['effective_date' => now()->toDateString(), 'retention_years' => 7];
+    }
+
+    /** @return array<string, mixed> */
+    private function approvedFixture(string $documentTypeCode = 'PROC'): array
+    {
+        $fixture = $this->fixture($documentTypeCode);
+        $workflow = app(DocumentWorkflowService::class);
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['kmt'], 'verified', 'Checks resolved.');
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['mcc'], 'approved');
+
+        return $fixture;
+    }
+
+    private function newApprovedVersion(Document $document, int $sequenceNo): DocumentVersion
+    {
+        return $document->versions()->create([
+            'sequence_no' => $sequenceNo,
+            'status' => 'approved',
+            'workflow_step' => DocumentWorkflowService::STEP_KMT_REGISTRATION,
+            'workflow_pass_no' => 1,
+            'created_by_user_id' => $document->owner_user_id,
+        ]);
+    }
+
+    /** @param array<string, mixed> $fixture */
+    private function assertReturnedToOwner(DocumentVersion $version, Document $document): void
+    {
+        $returned = $version->fresh();
+        $this->assertSame('returned_for_revision', $returned->status);
+        $this->assertNull($returned->workflow_step);
+        $this->assertDatabaseHas('audit_events', ['document_id' => $document->id, 'event_type' => 'version.returned_for_revision']);
+    }
+
+    private function assertReturnHistoryContains(DocumentVersion $version, string $comment, string $stepKey, int $passNo): void
+    {
+        $history = app(DocumentWorkflowService::class)->returnHistoryFor($version->fresh());
+
+        $this->assertTrue(collect($history)->contains(fn (array $entry) => $entry['reason'] === $comment
+            && $entry['pass_no'] === $passNo
+            && $entry['step_label'] !== null), 'The return history must keep the comment, step, and pass.');
+        $this->assertDatabaseHas('document_workflow_decisions', [
+            'document_version_id' => $version->id,
+            'step_key' => $stepKey,
+            'pass_no' => $passNo,
+            'comment' => $comment,
+        ]);
+    }
+
+    /** @param array<string, mixed> $fixture */
+    private function assertResubmissionStartsAtStepTwo(array $fixture): void
+    {
+        $version = $fixture['version']->fresh();
+        $this->assertSame(2, $version->workflow_pass_no);
+        $this->assertSame('submitted', $version->status);
+        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $version->workflow_step);
+    }
+
+    /** @param array<string, mixed> $fixture */
+    private function assertDirectToMccIsRefused(array $fixture): void
+    {
+        $this->decide($fixture['kmt'], $fixture['document'], $fixture['version']->fresh(), 'verified')->assertStatus(422);
+        $this->decide($fixture['mcc'], $fixture['document'], $fixture['version']->fresh(), 'approved')->assertStatus(422);
+        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $fixture['version']->fresh()->workflow_step);
     }
 
     /** @return array<string, mixed> */
@@ -336,7 +606,7 @@ class FixedDocumentWorkflowTest extends TestCase
             'owning_unit_id' => $unit->id,
             'created_by_user_id' => $owner->id,
             'title' => 'Fixed workflow document',
-            'current_revision_label' => '1.0',
+            'current_revision_label' => null,
             'status' => 'under_revision',
         ]);
         $serviceComponent = $this->codeComponent('service', 'SRV');
@@ -388,7 +658,6 @@ class FixedDocumentWorkflowTest extends TestCase
 
         $version = $document->versions()->create([
             'sequence_no' => 1,
-            'revision_label' => '1.0',
             'status' => 'submitted',
             'workflow_step' => DocumentWorkflowService::STEP_DIVISION_HEAD,
             'workflow_pass_no' => 1,
@@ -420,6 +689,8 @@ class FixedDocumentWorkflowTest extends TestCase
 
     private function user(string $email): User
     {
+        $email = str_replace('@', '-'.substr(bin2hex(random_bytes(4)), 0, 8).'@', $email);
+
         return User::query()->create(['name' => $email, 'email' => $email, 'password' => 'password', 'is_active' => true]);
     }
 

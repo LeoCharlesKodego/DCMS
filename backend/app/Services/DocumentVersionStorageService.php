@@ -18,7 +18,7 @@ class DocumentVersionStorageService
 {
     public function __construct(private readonly SubmissionValidationService $validation, private readonly ?AuthorizationService $authorization = null) {}
     /** @param list<UploadedFile> $files
-     *  @param array{revision_kind?: string, change_summary?: string|null} $metadata
+     *  @param array{change_summary?: string|null} $metadata
      */
     public function createVersion(Document $document, User $actor, array $metadata, array $files, DocumentAuditService $audit): DocumentVersion
     {
@@ -37,32 +37,14 @@ class DocumentVersionStorageService
                 }
                 $sequenceNo = $previous ? $previous->sequence_no + 1 : 1;
 
-                if (! $previous) {
-                    $revisionLabel = '1.0';
-                    if (! empty($metadata['revision_kind'])) {
-                        throw ValidationException::withMessages(['revision_kind' => 'The first version starts at 1.0.']);
-                    }
-                } else {
-                    if (empty($metadata['revision_kind'])) {
-                        throw ValidationException::withMessages(['revision_kind' => 'Choose whether this is a minor or major revision.']);
-                    }
-                    if (trim((string) ($metadata['change_summary'] ?? '')) === '') {
-                        throw ValidationException::withMessages(['change_summary' => 'Enter a change summary for a revision.']);
-                    }
-                    if (! preg_match('/^(\d+)\.(\d+)$/', $previous->revision_label, $parts)) {
-                        throw ValidationException::withMessages(['revision_kind' => 'The previous revision label is not a valid Major.Minor value.']);
-                    }
-
-                    $major = (int) $parts[1];
-                    $minor = (int) $parts[2];
-                    $revisionLabel = $metadata['revision_kind'] === 'major'
-                        ? ($major + 1).'.0'
-                        : $major.'.'.($minor + 1);
+                // The Rev label is assigned at step-5 registration (D-042); a draft
+                // never carries one. The revision kind is chosen by KMT there.
+                if ($previous && trim((string) ($metadata['change_summary'] ?? '')) === '') {
+                    throw ValidationException::withMessages(['change_summary' => 'Enter a change summary for a revision.']);
                 }
 
                 $version = $lockedDocument->versions()->create([
                     'sequence_no' => $sequenceNo,
-                    'revision_label' => $revisionLabel,
                     'change_summary' => $metadata['change_summary'] ?? null,
                     'status' => 'draft',
                     'created_by_user_id' => $actor->id,
@@ -108,11 +90,9 @@ class DocumentVersionStorageService
                 }
 
                 $audit->record('document_version', $version->id, $lockedDocument, $actor, 'version.draft_created', null, 'draft', $metadata['change_summary'] ?? null, [
-                    'revision_label' => $revisionLabel,
                     'files_count' => count($files),
                 ]);
 
-                $lockedDocument->update(['current_revision_label' => $revisionLabel]);
                 if ($previous?->status === 'released' && $lockedDocument->status !== 'under_revision') {
                     $previousDocumentState = $lockedDocument->status;
                     $lockedDocument->update(['status' => 'under_revision']);

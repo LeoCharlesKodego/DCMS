@@ -78,11 +78,11 @@ class DocumentCodeNumberingService
 
             $counter->update(['next_sequence' => $sequence + 1]);
             $document->update([
-                'status' => 'registered',
-                'registered_by_user_id' => $assignedBy->id,
-                'registered_at' => $now,
+                'status' => 'code_assigned',
+                'code_assigned_by_user_id' => $assignedBy->id,
+                'code_assigned_at' => $now,
             ]);
-            $audit->record('master_code_register_entry', $entry->id, $document, $assignedBy, 'code.assigned', 'pending_code', 'registered', null, ['base_code' => $baseCode]);
+            $audit->record('master_code_register_entry', $entry->id, $document, $assignedBy, 'code.assigned', 'pending_code', 'code_assigned', null, ['base_code' => $baseCode]);
 
             return $entry->load(['serviceComponent', 'sectionComponent', 'unitComponent', 'documentTypeComponent']);
         });

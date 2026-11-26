@@ -24,7 +24,10 @@ class DocumentLifecycleController extends Controller
             'effective_date' => ['required_if:action,propose_effective_date,confirm_effective_date', 'nullable', 'date_format:Y-m-d'],
         ]);
 
-        $updated = $lifecycle->act($documentVersion, $request->user(), $data['action'], $data['reason'] ?? null, $data['effective_date'] ?? null);
+        $updated = $lifecycle->act($documentVersion, $request->user(), $data['action'], [
+            'reason' => $data['reason'] ?? null,
+            'effective_date' => $data['effective_date'] ?? null,
+        ]);
 
         $loaded = $updated->load(['files', 'document']);
         $workflow = app(DocumentWorkflowService::class);

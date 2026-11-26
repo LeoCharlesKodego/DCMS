@@ -7,6 +7,7 @@ use App\Models\DocumentVersion;
 use App\Models\Institution;
 use App\Models\SubmissionValidationRun;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,9 +21,9 @@ class DocumentLifecycleService
     ) {}
 
     /**
-     * The lifecycle exposes submission, the effective-date handshake that follows
-     * final approval, and release. Review, verification and approval decisions are
-     * recorded through the fixed workflow.
+     * The lifecycle exposes submission at step 1 and registration at step 5.
+     * Review, verification and approval decisions are recorded through the fixed
+     * workflow. Rev/version assignment happens only at registration (D-042).
      *
      * @return list<string>
      */
@@ -35,28 +36,16 @@ class DocumentLifecycleService
         $actions = [];
 
         if (in_array($version->status, ['draft', 'returned_for_revision'], true)
+            && $version->workflow_step === null
             && $code !== null
             && $this->authorization->allows($actor, 'document.create_revise', $unitId)
             && $this->submissionChecksClear($version)) {
             $actions[] = 'submit';
         }
-        if ($version->status === 'approved') {
-            if (! $version->proposed_effective_date
-                && ! $version->effective_date
-                && $this->authorization->allows($actor, 'document.create_revise', $unitId)) {
-                $actions[] = 'propose_effective_date';
-            }
-            if ($version->proposed_effective_date
-                && ! $version->effective_date
-                && $this->authorization->allows($actor, 'document.release.registered')) {
-                $actions[] = 'confirm_effective_date';
-            }
-        }
-        if (in_array($version->status, ['approved', 'scheduled'], true)
-            && $version->effective_date
-            && $version->effective_date->format('Y-m-d') <= Institution::localDate()
+        if ($version->status === 'approved'
+            && $version->workflow_step === DocumentWorkflowService::STEP_KMT_REGISTRATION
             && $this->authorization->allows($actor, 'document.release.registered')) {
-            $actions[] = 'release';
+            $actions[] = 'register';
         }
 
         return $actions;
@@ -104,103 +93,243 @@ class DocumentLifecycleService
         if ($version->status === 'ready_for_approval') {
             return 'Awaiting MCC: Approval.';
         }
-        if ($version->status === 'approved' && ! $version->proposed_effective_date && ! $version->effective_date) {
-            return 'The Process Owner must propose an effective date for KMT to confirm before release.';
+        if ($version->status === 'approved') {
+            return 'Awaiting KMT: Registration and Archiving. The Rev label is assigned when KMT registers the version.';
         }
-        if ($version->status === 'approved' && $version->proposed_effective_date && ! $version->effective_date) {
-            return 'Awaiting KMT confirmation of the Process Owner proposed effective date.';
-        }
-        if (in_array($version->status, ['approved', 'scheduled'], true) && ! $version->effective_date) {
-            return 'KMT must confirm the proposed effective date before KMT: Registration and Archiving.';
-        }
-        if ($version->status === 'scheduled' && $version->effective_date?->format('Y-m-d') > Institution::localDate()) {
-            return 'KMT can register and archive this version on or after its effective date.';
+        if ($version->status === 'released' && $version->effective_date?->format('Y-m-d') > Institution::localDate()) {
+            return 'Registered. Effective from '.$version->effective_date->format('Y-m-d').'.';
         }
 
         return null;
     }
 
-    public function act(DocumentVersion $version, User $actor, string $action, ?string $reason = null, ?string $effectiveDate = null): DocumentVersion
+    /**
+     * @param array{reason?: string|null, effective_date?: string|null, retention_years?: int|string|null, next_review_date?: string|null, revision_kind?: string|null, revision_label?: string|null, supersession_remark?: string|null, supersession_remark_date?: string|null} $input
+     */
+    public function act(DocumentVersion $version, User $actor, string $action, array $input = []): DocumentVersion
     {
-        return DB::transaction(function () use ($version, $actor, $action, $reason, $effectiveDate): DocumentVersion {
-            $lockedVersion = DocumentVersion::query()->whereKey($version->id)->lockForUpdate()->firstOrFail();
-            $document = Document::query()
-                ->with('masterCodeRegisterEntry.documentTypeComponent')
-                ->whereKey($lockedVersion->document_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            $lockedVersion->setRelation('document', $document);
+        try {
+            return DB::transaction(function () use ($version, $actor, $action, $input): DocumentVersion {
+                $lockedVersion = DocumentVersion::query()->whereKey($version->id)->lockForUpdate()->firstOrFail();
+                $document = Document::query()
+                    ->with('masterCodeRegisterEntry.documentTypeComponent')
+                    ->whereKey($lockedVersion->document_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $lockedVersion->setRelation('document', $document);
 
-            if ($action === 'submit') {
-                foreach ($lockedVersion->files()->where('is_current', true)->get() as $file) {
-                    $this->validation->validate($file, $actor);
+                if ($action === 'submit') {
+                    foreach ($lockedVersion->files()->where('is_current', true)->get() as $file) {
+                        $this->validation->validate($file, $actor);
+                    }
                 }
-            }
 
-            abort_unless(in_array($action, $this->availableActions($lockedVersion, $actor), true), 403, 'This action is not authorized for your active role or the current document state.');
+                abort_unless(in_array($action, $this->availableActions($lockedVersion, $actor), true), 403, 'This action is not authorized for your active role or the current document state.');
 
-            if (in_array($action, ['propose_effective_date', 'confirm_effective_date'], true)) {
-                if (! $effectiveDate) {
-                    throw ValidationException::withMessages(['effective_date' => 'An effective date is required.']);
-                }
-                if ($action === 'propose_effective_date' && $lockedVersion->proposed_effective_date) {
-                    throw ValidationException::withMessages(['effective_date' => 'A proposed date already exists for this version.']);
-                }
-                if ($action === 'propose_effective_date') {
-                    $lockedVersion->update(['proposed_effective_date' => $effectiveDate]);
-                    $this->audit->record('document_version', $lockedVersion->id, $document, $actor, 'version.effective_date_proposed', null, $effectiveDate);
+                if ($action === 'submit') {
+                    $previousState = $lockedVersion->status;
+                    // begin() writes the submitted state and opens pass 1 at step 2.
+                    $this->workflow->begin($lockedVersion, $document, $actor);
+                    $this->audit->record('document_version', $lockedVersion->id, $document, $actor, 'version.submitted', $previousState, 'submitted', $input['reason'] ?? null);
 
                     return $lockedVersion->refresh();
                 }
 
-                abort_unless($lockedVersion->proposed_effective_date?->format('Y-m-d') === $effectiveDate, 422, 'KMT must confirm the date proposed by the Process Owner.');
-                $nextStatus = $effectiveDate > Institution::localDate() ? 'scheduled' : 'approved';
-                $lockedVersion->update([
-                    'effective_date' => $effectiveDate,
-                    'status' => $nextStatus,
+                return $this->registerLocked($lockedVersion, $document, $actor, $input);
+            });
+        } catch (QueryException $exception) {
+            if ($this->isUniqueViolation($exception)) {
+                throw ValidationException::withMessages([
+                    'revision_label' => 'Another version of this document already uses that revision label. Refresh the document and register again.',
                 ]);
-                $this->audit->record('document_version', $lockedVersion->id, $document, $actor, 'version.effective_date_confirmed', null, $effectiveDate);
-                if ($nextStatus === 'scheduled') {
-                    $this->audit->record('document_version', $lockedVersion->id, $document, $actor, 'version.scheduled', 'approved', 'scheduled');
-                }
-
-                return $lockedVersion->refresh();
             }
 
-            [$nextState, $eventType] = match ($action) {
-                'submit' => ['submitted', 'version.submitted'],
-                'release' => ['released', 'version.released'],
-            };
+            throw $exception;
+        }
+    }
 
-            $previousState = $lockedVersion->status;
-            $lockedVersion->update(['status' => $nextState]);
-            $this->audit->record('document_version', $lockedVersion->id, $document, $actor, $eventType, $previousState, $nextState, $reason);
+    /**
+     * Step 5: one transaction assigns the Rev label and version code, records the
+     * registration identity, effective date, retention and next review date, and
+     * supersedes the prior release.
+     *
+     * @param array<string, mixed> $input
+     */
+    private function registerLocked(DocumentVersion $version, Document $document, User $actor, array $input): DocumentVersion
+    {
+        abort_unless($version->workflow_step === DocumentWorkflowService::STEP_KMT_REGISTRATION, 409, 'This version is not awaiting KMT registration.');
+        abort_unless($version->status === 'approved', 409, 'Only an approved version can be registered.');
 
-            if ($action === 'submit') {
-                $this->workflow->begin($lockedVersion, $document, $actor);
-            }
+        $baseCode = $document->masterCodeRegisterEntry?->base_code;
+        if ($baseCode === null) {
+            throw ValidationException::withMessages(['document' => 'KMT must assign the official code before this version can be registered.']);
+        }
 
-            if ($action === 'release') {
-                $this->workflow->recordRelease($lockedVersion, $document, $actor, $reason);
+        $effectiveDate = $this->dateValue($input['effective_date'] ?? null, 'effective_date')
+            ?? Institution::localDate();
 
-                $previouslyReleased = DocumentVersion::query()
-                    ->where('document_id', $document->id)
-                    ->where('id', '<>', $lockedVersion->id)
-                    ->where('status', 'released')
-                    ->lockForUpdate()
-                    ->get();
+        $retention = $input['retention_years'] ?? null;
+        if ($retention === null || $retention === '') {
+            throw ValidationException::withMessages(['retention_years' => 'Enter the retention period in years before registering.']);
+        }
+        if (! is_numeric($retention) || (int) $retention < 0 || (int) $retention > 65535) {
+            throw ValidationException::withMessages(['retention_years' => 'The retention period must be a whole number of years between 0 and 65535.']);
+        }
 
-                foreach ($previouslyReleased as $priorVersion) {
-                    $priorVersion->update(['status' => 'superseded']);
-                    $this->audit->record('document_version', $priorVersion->id, $document, $actor, 'version.superseded', 'released', 'superseded', 'Superseded when the next version was released.');
-                }
+        $nextReview = $this->dateValue($input['next_review_date'] ?? null, 'next_review_date')
+            ?? date('Y-m-d', strtotime($effectiveDate.' +3 years'));
 
-                $previousDocumentState = $document->status;
-                $document->update(['status' => 'active', 'effective_date' => $lockedVersion->effective_date]);
-                $this->audit->record('document', $document->id, $document, $actor, 'document.activated', $previousDocumentState, 'active');
-            }
+        [$label, $kind] = $this->revisionLabel($version, $input);
 
-            return $lockedVersion->refresh();
-        });
+        $priorReleased = DocumentVersion::query()
+            ->where('document_id', $document->id)
+            ->where('id', '<>', $version->id)
+            ->where('status', 'released')
+            ->orderByDesc('sequence_no')
+            ->lockForUpdate()
+            ->get();
+
+        $remark = strtoupper(trim((string) ($input['supersession_remark'] ?? '')));
+        if ($remark !== '' && ! in_array($remark, ['SF', 'SS'], true)) {
+            throw ValidationException::withMessages(['supersession_remark' => 'Choose SF (Superseded-Reference) or SS (Superseded-Shredded), or leave it blank.']);
+        }
+        $remarkDate = $this->dateValue($input['supersession_remark_date'] ?? null, 'supersession_remark_date');
+
+        $versionCode = $baseCode.' Rev '.$label;
+        $previousVersionState = $version->status;
+
+        $version->update([
+            'revision_label' => $label,
+            'revision_kind' => $kind,
+            'version_code' => $versionCode,
+            'status' => 'released',
+            'effective_date' => $effectiveDate,
+            'next_review_date' => $nextReview,
+        ]);
+        $this->workflow->recordRegistration($version, $document, $actor, $input['reason'] ?? null);
+        $this->audit->record('document_version', $version->id, $document, $actor, 'version.registered', $previousVersionState, 'released', null, [
+            'revision_label' => $label,
+            'revision_kind' => $kind,
+            'version_code' => $versionCode,
+            'effective_date' => $effectiveDate,
+            'next_review_date' => $nextReview,
+            'retention_years' => (int) $retention,
+        ]);
+
+        foreach ($priorReleased as $priorVersion) {
+            $isImmediatePredecessor = $priorVersion->id === $priorReleased->first()->id;
+            $priorVersion->update([
+                'status' => 'superseded',
+                'superseded_at' => now(),
+                'supersession_remark' => $isImmediatePredecessor && $remark !== '' ? $remark : $priorVersion->supersession_remark,
+                'supersession_remark_date' => $isImmediatePredecessor && $remark !== '' ? ($remarkDate ?? Institution::localDate()) : $priorVersion->supersession_remark_date,
+            ]);
+            $this->audit->record('document_version', $priorVersion->id, $document, $actor, 'version.superseded', 'released', 'superseded', 'Superseded when the next version was registered.', [
+                'superseded_by_version_id' => $version->id,
+                'supersession_remark' => $isImmediatePredecessor ? $remark ?: null : null,
+            ]);
+        }
+
+        $previousDocumentState = $document->status;
+        $document->update([
+            'status' => 'active',
+            'effective_date' => $effectiveDate,
+            'next_review_date' => $nextReview,
+            'retention_years' => (int) $retention,
+            'current_revision_label' => $label,
+            'registered_at' => now(),
+            'registered_by_user_id' => $actor->id,
+        ]);
+        $this->audit->record('document', $document->id, $document, $actor, 'document.registered', $previousDocumentState, 'active', null, [
+            'revision_label' => $label,
+            'effective_date' => $effectiveDate,
+            'supersession_remark' => $remark ?: null,
+        ]);
+
+        return $version->refresh();
+    }
+
+    /**
+     * D-020: a first registration is 1.0. A later registration takes the latest
+     * released label and the revision kind KMT chose. An unparseable prior label
+     * (an imported label such as "Rev 0" or "1") requires KMT to supply the new
+     * label explicitly; it is never guessed.
+     *
+     * @param array<string, mixed> $input
+     * @return array{0: string, 1: string|null}
+     */
+    private function revisionLabel(DocumentVersion $version, array $input): array
+    {
+        $explicit = trim((string) ($input['revision_label'] ?? ''));
+        if ($explicit !== '' && ! preg_match('/^\d+\.\d+$/', $explicit)) {
+            throw ValidationException::withMessages(['revision_label' => 'Enter the revision label as Major.Minor, for example 1.1 or 2.0.']);
+        }
+
+        $latestReleased = DocumentVersion::query()
+            ->where('document_id', $version->document_id)
+            ->where('id', '<>', $version->id)
+            ->where('status', 'released')
+            ->orderByDesc('sequence_no')
+            ->lockForUpdate()
+            ->first();
+
+        if ($latestReleased === null) {
+            // First registration: 1.0. An imported source label already stored on
+            // the version is preserved as evidence rather than overwritten.
+            $label = $explicit !== '' ? $explicit : ($version->revision_label ?: '1.0');
+
+            return [$label, $input['revision_kind'] ?? $version->revision_kind];
+        }
+
+        if ($explicit !== '') {
+            return [$explicit, $input['revision_kind'] ?? null];
+        }
+
+        if (! preg_match('/^(\d+)\.(\d+)$/', (string) $latestReleased->revision_label, $parts)) {
+            throw ValidationException::withMessages([
+                'revision_label' => sprintf(
+                    'The previous released revision label "%s" is not a Major.Minor value, so KMT must enter the new revision label explicitly.',
+                    (string) $latestReleased->revision_label,
+                ),
+            ]);
+        }
+
+        $kind = $input['revision_kind'] ?? null;
+        if (! in_array($kind, ['major', 'minor'], true)) {
+            throw ValidationException::withMessages(['revision_kind' => 'Choose whether this is a minor or major revision.']);
+        }
+
+        $major = (int) $parts[1];
+        $minor = (int) $parts[2];
+
+        return [
+            $kind === 'major' ? ($major + 1).'.0' : $major.'.'.($minor + 1),
+            $kind,
+        ];
+    }
+
+    private function dateValue(?string $value, string $field): ?string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        if ($parsed === false || $parsed->format('Y-m-d') !== $value) {
+            throw ValidationException::withMessages([$field => 'Enter a valid date in YYYY-MM-DD format.']);
+        }
+
+        return $value;
+    }
+
+    private function isUniqueViolation(QueryException $exception): bool
+    {
+        $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+        $message = $exception->getMessage();
+
+        return $sqlState === '23000'
+            || str_contains($message, 'UNIQUE constraint failed')
+            || str_contains($message, 'Duplicate entry');
     }
 }

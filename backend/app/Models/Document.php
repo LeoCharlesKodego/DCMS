@@ -46,6 +46,11 @@ class Document extends Model
         return $this->belongsTo(OrganizationalUnit::class, 'owning_unit_id');
     }
 
+    public function registeredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'registered_by_user_id');
+    }
+
     public function masterCodeRegisterEntry(): HasOne
     {
         return $this->hasOne(MasterCodeRegisterEntry::class);

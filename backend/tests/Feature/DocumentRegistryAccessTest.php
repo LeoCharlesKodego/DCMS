@@ -138,7 +138,7 @@ class DocumentRegistryAccessTest extends TestCase
                 'revision_label' => '1.'.$sequence++,
                 'status' => 'approved',
                 'effective_date' => Institution::localDate(),
-                'workflow_step' => DocumentWorkflowService::STEP_KMT_RELEASE,
+                'workflow_step' => DocumentWorkflowService::STEP_KMT_REGISTRATION,
                 'workflow_pass_no' => 1,
                 'created_by_user_id' => $document->created_by_user_id,
             ]);
