@@ -78,6 +78,7 @@ class DocumentWorkflowService
     public function __construct(
         private readonly AuthorizationService $authorization,
         private readonly DocumentAuditService $audit,
+        private readonly DocumentWorkflowNotificationService $notifications,
     ) {}
 
     /** @return array{step: string|null, step_no: int|null, label: string|null, action_type: string|null, decisions: list<string>, can_decide: bool, waiting_on: string|null, pass_no: int, completed: bool} */
@@ -224,6 +225,8 @@ class DocumentWorkflowService
             null,
             ['step_key' => self::STEP_DIVISION_HEAD, 'pass_no' => (int) $version->workflow_pass_no],
         );
+
+        $this->notifications->submissionReady($version, $document, $actor);
     }
 
     public function recordDecision(DocumentVersion $version, User $actor, string $decisionType, ?string $comment = null): DocumentWorkflowDecision
@@ -283,6 +286,7 @@ class DocumentWorkflowService
                         'returned_to_user_id' => (int) $document->owner_user_id,
                     ],
                 );
+                $this->notifications->returnedToOwner($locked, $document, $decision, $step['label'], $actor);
 
                 return $decision;
             }
@@ -298,6 +302,12 @@ class DocumentWorkflowService
                 'step_key' => $stepKey,
                 'next_step' => $nextStep,
             ]);
+
+            match ($stepKey) {
+                self::STEP_DIVISION_HEAD => $this->notifications->formatReviewReady($locked, $document, $actor),
+                self::STEP_KMT_VERIFICATION => $this->notifications->approvalReady($locked, $document, $actor),
+                default => $this->notifications->registrationReady($locked, $document, $actor),
+            };
 
             if ($stepKey === self::STEP_MCC_APPROVAL) {
                 $this->audit->record('document_version', $locked->id, $document, $actor, 'workflow.approved', self::STEP_MCC_APPROVAL, self::STEP_KMT_REGISTRATION);
@@ -327,6 +337,8 @@ class DocumentWorkflowService
             'step_no' => self::STEPS[self::STEP_KMT_REGISTRATION]['number'],
             'pass_no' => (int) $version->workflow_pass_no,
         ]);
+
+        $this->notifications->registered($version, $document, $actor);
     }
 
     /** @param array{permission: string, permission_scope: string} $step */

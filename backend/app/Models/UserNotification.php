@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class UserNotification extends Model
 {
-    protected $fillable = ['user_id', 'event_type', 'title', 'body', 'target_type', 'target_id', 'read_at'];
+    protected $fillable = ['user_id', 'event_type', 'dedupe_key', 'title', 'body', 'target_type', 'target_id', 'read_at'];
     protected function casts(): array { return ['read_at' => 'datetime']; }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
 }

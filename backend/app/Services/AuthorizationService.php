@@ -63,6 +63,41 @@ class AuthorizationService
             ->all();
     }
 
+    /**
+     * Active accounts that hold a permission with institution scope, plus the
+     * organizational unit scope when a unit is given. Used to address in-app
+     * workflow notifications by current authority, never by broadcast.
+     *
+     * @return list<int>
+     */
+    public function userIdsWithPermission(string $permissionCode, ?int $organizationalUnitId = null): array
+    {
+        $today = Institution::localDate();
+
+        return DB::table('users')
+            ->join('user_role_assignments as assignments', 'assignments.user_id', '=', 'users.id')
+            ->join('roles', 'roles.id', '=', 'assignments.role_id')
+            ->join('role_permissions', 'role_permissions.role_id', '=', 'roles.id')
+            ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+            ->where('users.is_active', true)
+            ->where('roles.is_active', true)
+            ->where('permissions.code', $permissionCode)
+            ->whereDate('assignments.valid_from', '<=', $today)
+            ->where(fn ($query) => $query->whereNull('assignments.valid_until')->orWhereDate('assignments.valid_until', '>=', $today))
+            ->where(function ($scopeQuery) use ($organizationalUnitId) {
+                $scopeQuery->where('role_permissions.scope_type', 'institution');
+                if ($organizationalUnitId !== null) {
+                    $scopeQuery->orWhere(fn ($unitQuery) => $unitQuery
+                        ->where('role_permissions.scope_type', 'organizational_unit')
+                        ->where('assignments.organizational_unit_id', $organizationalUnitId));
+                }
+            })
+            ->distinct()
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
     public function hasActiveRoleAssignment(User $user, string $roleCode, int $organizationalUnitId): bool
     {
         if (! $user->is_active) {
