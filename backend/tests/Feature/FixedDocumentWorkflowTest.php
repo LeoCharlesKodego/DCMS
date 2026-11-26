@@ -250,8 +250,8 @@ class FixedDocumentWorkflowTest extends TestCase
         try {
             app(DocumentLifecycleService::class)->act($fixture['version'], $fixture['kmt'], 'register', $this->registrationInput());
             $this->fail('Registration from step 2 must be refused.');
-        } catch (HttpException $exception) {
-            $this->assertSame(403, $exception->getStatusCode());
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('action', $exception->errors());
         }
 
         $this->assertSame('submitted', $fixture['version']->fresh()->status);
@@ -503,6 +503,153 @@ class FixedDocumentWorkflowTest extends TestCase
         $this->assertNull($version->revision_kind);
     }
 
+    public function test_the_register_endpoint_records_registration_and_returns_registration_fields(): void
+    {
+        $fixture = $this->approvedFixture();
+        $future = now()->addDays(10)->toDateString();
+
+        $this->registerRequest($fixture['kmt'], $fixture['document'], $fixture['version'], [
+            'effective_date' => $future,
+            'retention_years' => 7,
+            'next_review_date' => now()->addDays(10)->addYears(3)->toDateString(),
+        ])->assertOk()
+            ->assertJsonPath('data.revision_label', '1.0')
+            ->assertJsonPath('data.version_code', 'ONP-SRV-SEC-PROC-001 Rev 1.0')
+            ->assertJsonPath('data.revision_status', 'registered')
+            ->assertJsonPath('data.effective_date', $future)
+            ->assertJsonPath('data.is_effective_from_future', true);
+
+        $this->actingAs($fixture['kmt'])->getJson('/api/documents')
+            ->assertOk()
+            ->assertJsonPath('data.0.revision_label', '1.0')
+            ->assertJsonPath('data.0.revision_status', 'registered')
+            ->assertJsonPath('data.0.display_code', 'ONP-SRV-SEC-PROC-001 Rev 1.0')
+            ->assertJsonPath('data.0.registered_by', $fixture['kmt']->name)
+            ->assertJsonPath('data.0.effective_from', $future)
+            ->assertJsonPath('data.0.is_effective_from_future', true);
+    }
+
+    public function test_the_register_endpoint_returns_422_for_a_duplicate_label(): void
+    {
+        $fixture = $this->approvedFixture();
+        $this->registerRequest($fixture['kmt'], $fixture['document'], $fixture['version'])->assertOk();
+
+        $next = $this->newApprovedVersion($fixture['document'], 2);
+        $this->registerRequest($fixture['kmt'], $fixture['document'], $next, ['revision_label' => '1.0'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('revision_label');
+
+        $this->assertSame('approved', $next->fresh()->status);
+    }
+
+    public function test_registration_is_forbidden_without_the_registration_permission(): void
+    {
+        $fixture = $this->approvedFixture();
+        $formatReviewer = $this->user('format-reviewer@example.test');
+        $this->role('KMT_FORMAT', 'KMT Format Reviewer', $formatReviewer, null, [
+            'document.submission.verify' => 'institution',
+            'document.registry.view' => 'institution',
+        ]);
+
+        foreach ([$fixture['owner'], $fixture['divisionHead'], $fixture['mcc'], $formatReviewer] as $actor) {
+            $this->registerRequest($actor, $fixture['document'], $fixture['version'])
+                ->assertForbidden();
+        }
+
+        $this->assertSame('approved', $fixture['version']->fresh()->status);
+        $this->assertNull($fixture['version']->fresh()->revision_label);
+    }
+
+    public function test_registering_before_step_five_returns_422(): void
+    {
+        $fixture = $this->fixture();
+
+        $this->registerRequest($fixture['kmt'], $fixture['document'], $fixture['version'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('action');
+
+        $this->assertSame('submitted', $fixture['version']->fresh()->status);
+        $this->assertNull($fixture['version']->fresh()->revision_label);
+    }
+
+    public function test_retired_lifecycle_actions_return_422_and_are_not_executed(): void
+    {
+        $fixture = $this->approvedFixture();
+        $before = $fixture['version']->fresh();
+
+        foreach (['propose_effective_date', 'confirm_effective_date', 'release'] as $action) {
+            $this->actingAs($fixture['kmt'])
+                ->postJson("/api/documents/{$fixture['document']->id}/versions/{$fixture['version']->id}/actions", ['action' => $action])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('action')
+                ->assertJsonPath('errors.action.0', fn (string $message) => str_contains($message, 'retired') && str_contains($message, 'register'));
+        }
+
+        $after = $fixture['version']->fresh();
+        $this->assertSame($before->status, $after->status);
+        $this->assertSame($before->revision_label, $after->revision_label);
+        $this->assertSame($before->version_code, $after->version_code);
+    }
+
+    public function test_the_registry_shows_pending_registration_before_and_registration_after(): void
+    {
+        $fixture = $this->approvedFixture();
+
+        $this->actingAs($fixture['owner'])->getJson('/api/documents')
+            ->assertOk()
+            ->assertJsonPath('data.0.revision_label', null)
+            ->assertJsonPath('data.0.revision_status', 'pending_registration')
+            ->assertJsonPath('data.0.display_code', 'ONP-SRV-SEC-PROC-001')
+            ->assertJsonPath('data.0.version_code', null)
+            ->assertJsonPath('data.0.registered_at', null)
+            ->assertJsonPath('data.0.versions.0.revision_label', null)
+            ->assertJsonPath('data.0.versions.0.revision_status', 'pending_registration')
+            ->assertJsonPath('data.0.versions.0.version_code', null);
+
+        $future = now()->addDays(10)->toDateString();
+        $this->registerRequest($fixture['kmt'], $fixture['document'], $fixture['version'], ['effective_date' => $future])->assertOk();
+
+        $this->actingAs($fixture['owner'])->getJson('/api/documents')
+            ->assertOk()
+            ->assertJsonPath('data.0.revision_label', '1.0')
+            ->assertJsonPath('data.0.revision_status', 'registered')
+            ->assertJsonPath('data.0.display_code', 'ONP-SRV-SEC-PROC-001 Rev 1.0')
+            ->assertJsonPath('data.0.versions.0.revision_label', '1.0')
+            ->assertJsonPath('data.0.versions.0.version_code', 'ONP-SRV-SEC-PROC-001 Rev 1.0')
+            ->assertJsonPath('data.0.effective_from', $future)
+            ->assertJsonPath('data.0.is_effective_from_future', true)
+            ->assertJsonPath('data.0.registered_by', $fixture['kmt']->name)
+            ->assertJsonPath('data.0.next_review_date', now()->addDays(10)->addYears(3)->toDateString());
+    }
+
+    public function test_return_history_follows_the_existing_document_access_rules(): void
+    {
+        $fixture = $this->fixture();
+        app(DocumentWorkflowService::class)->recordDecision(
+            $fixture['version'],
+            $fixture['divisionHead'],
+            'returned_for_revision',
+            'Owner-visible Division comment.',
+        );
+
+        $this->actingAs($fixture['owner'])->getJson('/api/documents')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.0.versions.0.return_history')
+            ->assertJsonPath('data.0.versions.0.return_history.0.reason', 'Owner-visible Division comment.')
+            ->assertJsonPath('data.0.versions.0.return_history.0.actor', $fixture['divisionHead']->name)
+            ->assertJsonPath('data.0.versions.0.return_history.0.step_no', 2)
+            ->assertJsonPath('data.0.versions.0.return_history.0.pass_no', 1)
+            ->assertJsonPath('data.0.versions.0.return_reason.reason', 'Owner-visible Division comment.');
+
+        // A unit-scoped viewer outside the owning unit sees the register but not this document.
+        $this->actingAs($fixture['outsideDivisionHead'])->getJson('/api/documents')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $unrelated = $this->user('unrelated@example.test');
+        $this->actingAs($unrelated)->getJson('/api/documents')->assertForbidden();
+    }
+
     public function test_the_same_workflow_applies_to_every_document_type_including_forms(): void
     {
         $fixture = $this->fixture('FORM');
@@ -522,6 +669,15 @@ class FixedDocumentWorkflowTest extends TestCase
     private function registrationInput(array $overrides = []): array
     {
         return $overrides + ['effective_date' => now()->toDateString(), 'retention_years' => 7];
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function registerRequest(User $actor, Document $document, DocumentVersion $version, array $overrides = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->actingAs($actor)->postJson(
+            "/api/documents/{$document->id}/versions/{$version->id}/actions",
+            ['action' => 'register', 'retention_years' => 7] + $overrides,
+        );
     }
 
     /** @return array<string, mixed> */

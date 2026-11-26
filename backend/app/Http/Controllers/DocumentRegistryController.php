@@ -32,7 +32,7 @@ class DocumentRegistryController extends Controller
         abort_unless($canViewInstitution || $viewUnits !== [], 403, 'No active ONP role grants access to the document register.');
 
         $query = Document::query()->with([
-            'documentType:id,name', 'category:id,name', 'owner:id,name', 'owningUnit:id,name',
+            'documentType:id,name', 'category:id,name', 'owner:id,name', 'owningUnit:id,name', 'registeredBy:id,name',
             'masterCodeRegisterEntry:id,document_id,base_code,sequence_number,assigned_at,document_type_component_id',
             'masterCodeRegisterEntry.documentTypeComponent:id,code,name',
             'versions.files',
@@ -78,7 +78,7 @@ class DocumentRegistryController extends Controller
         abort_unless(app(AuthorizationService::class)->allows($request->user(), 'document.register'), 403, 'Only an active KMT role assignment may view the Master Code Register.');
 
         $entries = MasterCodeRegisterEntry::query()->with([
-            'document:id,title,current_revision_label,owning_unit_id',
+            'document:id,title,current_revision_label,owning_unit_id,registered_at',
             'document.owningUnit:id,name',
             'serviceComponent:id,code,name',
             'sectionComponent:id,code,name',
@@ -87,7 +87,19 @@ class DocumentRegistryController extends Controller
             'assignedBy:id,name',
         ])->orderBy('assigned_at')->get();
 
-        return response()->json(['data' => $entries]);
+        // A code exists before review, but no Rev exists until registration.
+        $data = $entries->map(function (MasterCodeRegisterEntry $entry): array {
+            $document = $entry->document;
+            $label = $document?->registered_at ? $document->current_revision_label : null;
+
+            return $entry->toArray() + [
+                'revision_label' => $label,
+                'revision_status' => $label === null ? 'pending_registration' : 'registered',
+                'display_code' => $label === null ? $entry->base_code : $entry->base_code.' Rev '.$label,
+            ];
+        });
+
+        return response()->json(['data' => $data]);
     }
 
     public function store(Request $request, DocumentAuditService $audit, DocumentWorkflowService $workflow, DocumentDistributionService $distributions): JsonResponse
@@ -141,6 +153,11 @@ class DocumentRegistryController extends Controller
     {
         $baseCode = $document->masterCodeRegisterEntry?->base_code;
         $document->versions->each(fn ($version) => $version->setRelation('document', $document));
+        // The Rev label belongs to the registered release, never to a review draft.
+        $registeredVersion = $document->versions->where('status', 'released')->sortByDesc('sequence_no')->first();
+        $revisionLabel = $registeredVersion?->revision_label;
+        $effectiveDate = $registeredVersion?->effective_date ?? $document->effective_date;
+        $effectiveFrom = $registeredVersion?->effective_date?->format('Y-m-d');
 
         return [
             'id' => $document->id,
@@ -151,18 +168,33 @@ class DocumentRegistryController extends Controller
             'owning_unit' => $document->owningUnit?->name,
             'owning_unit_id' => $document->owning_unit_id,
             'base_code' => $baseCode,
-            'display_code' => $baseCode ? $baseCode.' Rev '.$document->current_revision_label : null,
-            'revision_label' => $document->current_revision_label,
+            'display_code' => $baseCode ? ($revisionLabel ? $baseCode.' Rev '.$revisionLabel : $baseCode) : null,
+            'revision_label' => $revisionLabel,
+            'revision_status' => $revisionLabel === null ? 'pending_registration' : 'registered',
+            'version_code' => $registeredVersion?->version_code,
             'status' => $document->status,
-            'effective_date' => $document->effective_date?->format('Y-m-d'),
+            'effective_date' => $effectiveDate?->format('Y-m-d'),
+            'next_review_date' => $document->next_review_date?->format('Y-m-d') ?? $registeredVersion?->next_review_date?->format('Y-m-d'),
+            'effective_from' => $effectiveFrom,
+            'is_effective_from_future' => $effectiveFrom !== null && $effectiveFrom > \App\Models\Institution::localDate(),
             'retention_years' => $document->retention_years,
             'remarks' => $document->remarks,
             'registered_at' => $document->registered_at?->toISOString(),
+            'registered_by' => $document->registeredBy?->name,
             'versions' => $document->versions->map(fn ($version) => [
                 'id' => $version->id,
                 'revision_label' => $version->revision_label,
+                'version_code' => $version->version_code,
+                'revision_status' => $version->revision_label === null ? 'pending_registration' : 'registered',
                 'proposed_effective_date' => $version->proposed_effective_date?->format('Y-m-d'),
                 'effective_date' => $version->effective_date?->format('Y-m-d'),
+                'next_review_date' => $version->next_review_date?->format('Y-m-d'),
+                'effective_from' => $version->status === 'released' ? $version->effective_date?->format('Y-m-d') : null,
+                'is_effective_from_future' => $version->status === 'released'
+                    && $version->effective_date?->format('Y-m-d') > \App\Models\Institution::localDate(),
+                'superseded_at' => $version->superseded_at?->toISOString(),
+                'supersession_remark' => $version->supersession_remark,
+                'supersession_remark_date' => $version->supersession_remark_date?->format('Y-m-d'),
                 'status' => $version->status,
                 'change_summary' => $version->change_summary,
                 'created_at' => $version->created_at?->toISOString(),
@@ -171,6 +203,7 @@ class DocumentRegistryController extends Controller
                 'workflow' => $workflow->stateFor($version, $viewer),
                 'decision_reason' => $workflow->decisionReasonFor($version, $viewer),
                 'return_reason' => $workflow->returnReasonFor($version),
+                'return_history' => $workflow->returnHistoryFor($version),
                 'distributions' => $distributions->visibleFor($version, $viewer),
                 'files' => $version->files->map(fn ($file) => [
                     'id' => $file->id,

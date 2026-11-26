@@ -124,7 +124,18 @@ class DocumentLifecycleService
                     }
                 }
 
-                abort_unless(in_array($action, $this->availableActions($lockedVersion, $actor), true), 403, 'This action is not authorized for your active role or the current document state.');
+                if ($action === 'register') {
+                    // A missing permission is 403; a document that is not waiting at
+                    // step 5 is a state conflict (422), never a skipped transition.
+                    abort_unless($this->authorization->allows($actor, 'document.release.registered'), 403, 'Only KMT: Registration and Archiving may register a document.');
+                    if ($lockedVersion->status !== 'approved' || $lockedVersion->workflow_step !== DocumentWorkflowService::STEP_KMT_REGISTRATION) {
+                        throw ValidationException::withMessages([
+                            'action' => 'This document is not at KMT: Registration and Archiving, so it cannot be registered. A corrected document must restart at Division: Review.',
+                        ]);
+                    }
+                } else {
+                    abort_unless(in_array($action, $this->availableActions($lockedVersion, $actor), true), 403, 'This action is not authorized for your active role or the current document state.');
+                }
 
                 if ($action === 'submit') {
                     $previousState = $lockedVersion->status;

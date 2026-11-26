@@ -144,7 +144,7 @@ class DocumentRegistryAccessTest extends TestCase
             ]);
 
             $this->actingAs($user)
-                ->postJson("/api/documents/{$document->id}/versions/{$awaitingRelease->id}/actions", ['action' => 'release'])
+                ->postJson("/api/documents/{$document->id}/versions/{$awaitingRelease->id}/actions", ['action' => 'register', 'retention_years' => 7])
                 ->assertForbidden();
         }
 

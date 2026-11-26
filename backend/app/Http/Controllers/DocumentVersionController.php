@@ -72,9 +72,19 @@ class DocumentVersionController extends Controller
         return [
             'id' => $version->id,
             'sequence_no' => $version->sequence_no,
+            // Null until step-5 registration (D-042).
             'revision_label' => $version->revision_label,
+            'version_code' => $version->version_code,
+            'revision_status' => $version->revision_label === null ? 'pending_registration' : 'registered',
             'proposed_effective_date' => $version->proposed_effective_date?->format('Y-m-d'),
             'effective_date' => $version->effective_date?->format('Y-m-d'),
+            'next_review_date' => $version->next_review_date?->format('Y-m-d'),
+            'effective_from' => $version->status === 'released' ? $version->effective_date?->format('Y-m-d') : null,
+            'is_effective_from_future' => $version->status === 'released'
+                && $version->effective_date?->format('Y-m-d') > \App\Models\Institution::localDate(),
+            'superseded_at' => $version->superseded_at?->toISOString(),
+            'supersession_remark' => $version->supersession_remark,
+            'supersession_remark_date' => $version->supersession_remark_date?->format('Y-m-d'),
             'status' => $version->status,
             'change_summary' => $version->change_summary,
             'created_at' => $version->created_at?->toISOString(),

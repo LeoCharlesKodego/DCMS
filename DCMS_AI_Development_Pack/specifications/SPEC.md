@@ -88,7 +88,7 @@ Document-level status becomes `active` when a version is registered. Code assign
 
 - `documents.code_assigned_at` and `documents.code_assigned_by_user_id` record the pre-review code assignment.
 - `documents.registered_at` and `documents.registered_by_user_id` are written only at step 5.
-- `document_versions.workflow_step` holds the current step key or null.
+- `document_versions.workflow_step` holds the current step key or null. Step 5 persists the key `kmt_release` for backward compatibility with existing rows, audit events, and decisions; its label, action, and permission are **KMT: Registration and Archiving** / `register` / `document.release.registered`. The key is not renamed by the implementation.
 - `document_versions.workflow_pass_no` counts resubmission passes; it is 0 for a version that has never been submitted.
 - `document_workflow_decisions` stores `document_version_id`, `step_key`, `pass_no`, `actor_user_id`, `decision_type`, `comment`, and `decided_at`, append-only.
 - `document_versions.revision_label` is null until registration. `document_versions.version_code` is written at registration as `<base_code> Rev <revision_label>`. `documents.current_revision_label` is updated at registration only.
@@ -114,7 +114,7 @@ Document-level status becomes `active` when a version is registered. Code assign
 | `POST` | `/api/documents/{document}/versions/{documentVersion}/workflow-decisions` | `reviewed`, `verified`, `approved`, `returned_for_revision`, `rejected` |
 | `GET` | `/api/documents` | Registry, including the viewer's `workflow` state, `return_history`, and `return_reason` per version |
 
-The action endpoint checks the document/version pair, requires authentication and an active account, and returns the updated version with `workflow` and `decision_reason`. The `register` action accepts `effective_date`, `retention_years`, `next_review_date`, and an optional `supersession_remark`; it assigns the Rev/version label, records registration, and supersedes the prior release in one transaction. The workflow-decision endpoint additionally returns the `recorded_decision`.
+The action endpoint checks the document/version pair, requires authentication and an active account, and returns the updated version with `workflow`, `decision_reason`, registration dates, `effective_from`, and `is_effective_from_future`. The `register` action accepts `effective_date`, `retention_years`, `next_review_date`, `revision_kind`, `revision_label` when the prior label cannot be parsed, and an optional `supersession_remark` with `supersession_remark_date`; it assigns the Rev/version label, records registration, and supersedes the prior release in one transaction. Registering without `document.release.registered` returns 403; registering a version that is not at step 5 returns 422. The retired `propose_effective_date`, `confirm_effective_date`, and `release` actions return 422 stating that `register` replaces them and never reach an old code path. The workflow-decision endpoint additionally returns `return_history`, `return_reason`, and the `recorded_decision`; the registry payload returns `return_history` per version, `revision_status` (`pending_registration` before step 5), registration identity, and the effective-from flag.
 
 ## 8. Superseded artefacts
 

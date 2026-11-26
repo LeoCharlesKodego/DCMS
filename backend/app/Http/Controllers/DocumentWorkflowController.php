@@ -32,6 +32,8 @@ class DocumentWorkflowController extends Controller
         return response()->json(['data' => $versions->versionPayload($updated) + [
             'workflow' => $workflow->stateFor($updated, $request->user()),
             'decision_reason' => $workflow->decisionReasonFor($updated, $request->user()),
+            'return_history' => $workflow->returnHistoryFor($updated),
+            'return_reason' => $workflow->returnReasonFor($updated),
             'recorded_decision' => [
                 'id' => $decision->id,
                 'step_key' => $decision->step_key,

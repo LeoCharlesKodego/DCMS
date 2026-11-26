@@ -39,11 +39,10 @@ class DashboardController extends Controller
 
         if ($auth->allows($user, 'document.create_revise')) {
             $widgets[] = ['key' => 'my_documents', 'label' => 'Own-unit drafts and returned documents', 'count' => $versions->whereIn('status', ['draft', 'returned_for_revision'])->count()];
-            $widgets[] = ['key' => 'effective_date_proposals', 'label' => 'Effective dates to propose after MCC: Approval', 'count' => $versions->filter(fn ($version) => $version->status === 'approved' && ! $version->proposed_effective_date && ! $version->effective_date)->count()];
         }
         if ($auth->allows($user, 'document.submission.verify')) {
             $widgets[] = ['key' => 'kmt_verification', 'label' => 'Items awaiting KMT: Format Review or code assignment', 'count' => $versions->where('workflow_step', DocumentWorkflowService::STEP_KMT_VERIFICATION)->count() + $versions->whereIn('status', ['draft', 'returned_for_revision'])->count()];
-            $widgets[] = ['key' => 'items_to_release', 'label' => 'Approved documents awaiting effective date or release', 'count' => $versions->whereIn('status', ['approved', 'scheduled'])->count()];
+            $widgets[] = ['key' => 'items_to_register', 'label' => 'Approved documents awaiting KMT: Registration and Archiving', 'count' => $versions->where('status', 'approved')->count()];
         }
         if ($auth->allows($user, 'document.review.division_head', (int) ($unitIds[0] ?? 0))) {
             $widgets[] = ['key' => 'division_reviews', 'label' => 'Division: Review items for the owning unit', 'count' => $this->decidableStepCount($versions, $workflow, $user, DocumentWorkflowService::STEP_DIVISION_HEAD)];
