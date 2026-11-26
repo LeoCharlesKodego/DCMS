@@ -23,6 +23,26 @@ return new class extends Migration
 {
     public function up(): void
     {
+        $duplicates = DB::table('document_versions')
+            ->select('document_id', 'revision_label', DB::raw('count(*) as copies'))
+            ->whereNotNull('revision_label')
+            ->groupBy('document_id', 'revision_label')
+            ->havingRaw('count(*) > 1')
+            ->orderBy('document_id')
+            ->orderBy('revision_label')
+            ->get();
+
+        if ($duplicates->isNotEmpty()) {
+            $pairs = $duplicates
+                ->map(fn ($row) => sprintf('document %d has %d versions labelled "%s"', (int) $row->document_id, (int) $row->copies, $row->revision_label))
+                ->implode('; ');
+
+            throw new \RuntimeException(
+                'Registration migration aborted before changing anything: the unique revision label constraint cannot be added because duplicate (document_id, revision_label) pairs exist. '.$pairs
+                .'. Rename or remove the duplicate labels, then run the migration again. No schema or data was modified.'
+            );
+        }
+
         Schema::table('documents', function (Blueprint $table): void {
             $table->renameColumn('registered_at', 'code_assigned_at');
             $table->renameColumn('registered_by_user_id', 'code_assigned_by_user_id');
@@ -100,6 +120,13 @@ return new class extends Migration
                 ->update(['status' => 'scheduled']);
         }
 
+        // The unique revision label constraint must be gone before NULL labels
+        // are filled with 1.0: two versions of one document may both be NULL
+        // (the database treats NULLs as distinct), but not both be 1.0.
+        Schema::table('document_versions', function (Blueprint $table): void {
+            $table->dropUnique(['document_id', 'revision_label']);
+        });
+
         // The display cache and the not-null revisions are restored from the
         // latest released version, or a neutral 1.0 when the document has none.
         DB::table('documents')->orderBy('id')->each(function ($document): void {
@@ -119,7 +146,6 @@ return new class extends Migration
         DB::table('documents')->where('status', 'code_assigned')->update(['status' => 'registered']);
 
         Schema::table('document_versions', function (Blueprint $table): void {
-            $table->dropUnique(['document_id', 'revision_label']);
             $table->dropColumn(['revision_kind', 'next_review_date', 'superseded_at', 'supersession_remark', 'supersession_remark_date']);
         });
 
