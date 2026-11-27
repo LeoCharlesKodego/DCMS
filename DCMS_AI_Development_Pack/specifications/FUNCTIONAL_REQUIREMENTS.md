@@ -39,7 +39,7 @@ Requirement IDs are stable references for planning and testing. "Must" indicates
 - FR-06.1 Every document type uses one fixed five-step chain: Owner: Creation / Revision, Division: Review, KMT: Format Review, MCC: Approval, and KMT: Registration and Archiving.
 - FR-06.2 The system must not offer workflow templates, per-type routing, configurable stages, parallel stages, delegation, or a quorum above one.
 - FR-06.3 A decision must record the acting authority, timestamp, step, pass number, and document version; decisions are append-only.
-- FR-06.4 The system must revalidate authority at the time of action, and the owner or submitter cannot decide their own document.
+- FR-06.4 The system must revalidate authority at the time of action. A user who owns a document may decide it at steps 2–4 when they hold the step permission; the audit event for that decision carries a `self_action` flag and the history/return view labels it "self-review". An owner without the step permission cannot act, and a different user's actions carry no flag.
 - FR-06.5 A return or rejection requires a written reason and sends the version back to its owner.
 - FR-06.6 One account may not decide two of steps 2 to 4 in the same pass; release is exempt.
 - FR-06.7 Final approval and controlled release must be separate actions.

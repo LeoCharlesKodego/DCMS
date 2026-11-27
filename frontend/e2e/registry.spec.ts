@@ -31,6 +31,7 @@ const row = (id: number) => ({
   registered_at: id === 1 ? '2026-11-01T00:00:00.000000Z' : null,
   registered_by: id === 1 ? 'KMT Officer' : null,
   retention_years: 7,
+  retention_until: '2033-11-01',
   remarks: null,
 })
 

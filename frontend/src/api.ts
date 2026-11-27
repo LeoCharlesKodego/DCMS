@@ -10,6 +10,7 @@ export type ReturnHistoryEntry = {
   reason: string | null
   decided_at: string | null
   actor: string | null
+  self_action: boolean
 }
 
 export type WorkflowState = {
@@ -117,6 +118,7 @@ export type DocumentRow = {
     actor: string | null
     reason: string | null
     occurred_at: string | null
+    self_action: boolean
   }[]
   effective_date: string | null
   next_review_date: string | null

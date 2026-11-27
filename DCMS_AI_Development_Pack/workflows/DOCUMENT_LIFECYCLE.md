@@ -137,6 +137,10 @@ not key the row separately.
   the history. There is no path from the owner directly to MCC or KMT format
   review.
 - The server refuses any transition that skips a step.
+- A user who owns a document may decide it at steps 2–4 when they hold the step
+  permission. The audit event for that decision carries a `self_action` flag and
+  the history/return view labels it "self-review". An owner without the step
+  permission still cannot act, and a different user's actions carry no flag.
 
 ## Withdrawal
 

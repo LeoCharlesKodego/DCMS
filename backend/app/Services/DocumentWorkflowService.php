@@ -119,10 +119,6 @@ class DocumentWorkflowService
             return 'You do not have access to this document.';
         }
 
-        if ((int) $actor->id === (int) $version->created_by_user_id || (int) $actor->id === (int) $document->owner_user_id) {
-            return 'You submitted this document, so you cannot decide it.';
-        }
-
         if ($step['action'] === 'registration') {
             return $this->authorization->allows($actor, 'document.release.registered')
                 ? null
@@ -147,7 +143,7 @@ class DocumentWorkflowService
     public function returnHistoryFor(DocumentVersion $version): array
     {
         return DocumentWorkflowDecision::query()
-            ->with('actor:id,name')
+            ->with(['actor:id,name', 'documentVersion.document'])
             ->where('document_version_id', $version->id)
             ->whereIn('decision_type', ['returned_for_revision', 'rejected'])
             ->orderBy('decided_at')
@@ -186,6 +182,12 @@ class DocumentWorkflowService
             default => 'Corrections needed',
         };
 
+        $decisionVersion = $decision->documentVersion;
+        $decisionDocument = $decisionVersion?->document;
+        $selfAction = $decisionVersion !== null && $decisionDocument !== null
+            && ((int) $decision->actor_user_id === (int) $decisionVersion->created_by_user_id
+                || (int) $decision->actor_user_id === (int) $decisionDocument->owner_user_id);
+
         return [
             'decision_type' => $decision->decision_type,
             'label' => $label,
@@ -195,6 +197,7 @@ class DocumentWorkflowService
             'reason' => $decision->comment,
             'decided_at' => $decision->decided_at?->toISOString(),
             'actor' => $decision->actor?->name,
+            'self_action' => $selfAction,
         ];
     }
 
@@ -235,6 +238,9 @@ class DocumentWorkflowService
             $locked = DocumentVersion::query()->whereKey($version->id)->lockForUpdate()->firstOrFail();
             $document = Document::query()->whereKey($locked->document_id)->lockForUpdate()->firstOrFail();
 
+            $isSelfAction = (int) $actor->id === (int) $locked->created_by_user_id
+                || (int) $actor->id === (int) $document->owner_user_id;
+
             $stepKey = $locked->workflow_step;
             $step = $stepKey === null ? null : (self::STEPS[$stepKey] ?? null);
             abort_unless($step !== null, 409, 'This document is not waiting for a workflow decision.');
@@ -263,6 +269,7 @@ class DocumentWorkflowService
                 'step_key' => $stepKey,
                 'step_no' => $step['number'],
                 'pass_no' => (int) $locked->workflow_pass_no,
+                'self_action' => $isSelfAction,
             ]);
 
             $previousStatus = $locked->status;
@@ -284,6 +291,7 @@ class DocumentWorkflowService
                         'step_key' => $stepKey,
                         'decision_type' => $decisionType,
                         'returned_to_user_id' => (int) $document->owner_user_id,
+                        'self_action' => $isSelfAction,
                     ],
                 );
                 $this->notifications->returnedToOwner($locked, $document, $decision, $step['label'], $actor);
@@ -301,6 +309,7 @@ class DocumentWorkflowService
             $this->audit->record('document_version', $locked->id, $document, $actor, $eventType, $previousStatus, $nextStatus, $comment, [
                 'step_key' => $stepKey,
                 'next_step' => $nextStep,
+                'self_action' => $isSelfAction,
             ]);
 
             match ($stepKey) {
@@ -310,7 +319,9 @@ class DocumentWorkflowService
             };
 
             if ($stepKey === self::STEP_MCC_APPROVAL) {
-                $this->audit->record('document_version', $locked->id, $document, $actor, 'workflow.approved', self::STEP_MCC_APPROVAL, self::STEP_KMT_REGISTRATION);
+                $this->audit->record('document_version', $locked->id, $document, $actor, 'workflow.approved', self::STEP_MCC_APPROVAL, self::STEP_KMT_REGISTRATION, null, [
+                    'self_action' => $isSelfAction,
+                ]);
             }
 
             return $decision;
@@ -345,9 +356,6 @@ class DocumentWorkflowService
     private function canActOnStep(DocumentVersion $version, Document $document, User $actor, array $step): bool
     {
         if (! $actor->is_active) {
-            return false;
-        }
-        if ((int) $actor->id === (int) $version->created_by_user_id || (int) $actor->id === (int) $document->owner_user_id) {
             return false;
         }
         if ($this->actorDecidedInPass($version, $actor)) {

@@ -40,7 +40,10 @@
 4. Check the "Effective from" date and the read-only Document Control Register
    row on a registered version; the register keeps the effective date, retention,
    next review, and registered-by KMT evidence.
-5. After approval, KMT confirms and registers the effective date; release and
+5. A user who owns a document may review, verify, or approve it when they hold
+   the permission for that step; the audit event is flagged self_action and the
+   history labels it "self-review". A user without the step permission cannot act.
+6. After approval, KMT confirms and registers the effective date; release and
    approval remain separate records.
 6. Check that a distribution identifies the intended released version. Acknowledgment confirms receipt, not training or competency.
 

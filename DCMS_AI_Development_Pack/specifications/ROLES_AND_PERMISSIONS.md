@@ -60,7 +60,7 @@ Rules enforced by the server on every decision:
 
 - The account must be active and must hold the step permission with the stated
   scope at the time of the action.
-- The document owner and the submitter never decide their own document.
+- A user who owns a document may decide it at steps 2–4 when they hold the step permission; the audit event for that decision carries a `self_action` flag and the history/return view labels it "self-review". An owner without the step permission still cannot act, and a different user's actions carry no flag.
 - One account may not decide two of Division: Review, KMT: Format Review, and
   MCC: Approval in the same pass. Release is exempt.
 - QMR, Department Head, and Service Chief retain their roles and

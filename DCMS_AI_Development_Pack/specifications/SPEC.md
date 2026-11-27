@@ -105,7 +105,7 @@ Document-level status becomes `active` when a version is registered. Code assign
 - No delegation, substitute reviewer, parallel stages, quorum above one, optional stages, or escalation.
 - No per-document-type authority matrix and no workflow templates.
 - No electronic signature beyond the authenticated action and its audit record (D-009 remains open).
-- External forms and the exemption list, the DRRF form-code mismatch, and whether a multi-role owner may act on their own document at steps 2–4 remain open under D-043. Annex 3 distribution/retrieval, physical stamps and handover receipt, the high-risk code route (deferred), retention-versus-shredding, the start of the retention period (counts from the Date of Effectivity), and the two-register distinction are decided (D-044, D-045, D-051, D-048, D-052, D-049).
+- External forms and the exemption list and the DRRF form-code mismatch remain open under D-043. Annex 3 distribution/retrieval, physical stamps and handover receipt, the high-risk code route (deferred), retention-versus-shredding, the start of the retention period (counts from the Date of Effectivity), the two-register distinction, and owner self-action at steps 2–4 (with a self_action audit flag) are decided (D-044, D-045, D-051, D-048, D-052, D-049, D-054).
 
 ## 7. API surface
 
@@ -121,7 +121,7 @@ The action endpoint checks the document/version pair, requires authentication an
 
 - `workflows/WORKFLOW_ENGINE.md` is retained for history and marked retired.
 - The workflow template, template version, stage, eligible-role, instance, stage-instance, task, and legacy decision tables were dropped by migration `2026_11_25_000017_replace_workflow_engine_with_fixed_flow.php`. Demo data still mid-flow was reset to `returned_for_revision` for resubmission.
-- The `same_kmt_verify_release` setting and its history rows were removed; the same KMT account may verify and register, subject to §2.7.
+- The `same_kmt_verify_release` setting and its history rows were removed; the same KMT account may verify and register. A user who owns a document may also decide it at steps 2–4 when they hold the step permission; that decision is flagged `self_action` in the audit event and labelled "self-review" in history.
 - `document_types.approval_flow_profile` was removed.
 - The Process Owner effective-date proposal, KMT confirmation, and the `scheduled` status are retired by D-042. The current `proposed_effective_date` field and the proposal/confirmation actions must not be used once the D-042 change lands.
 - The pre-review `registered` document status and `registered_at` code-assignment timestamp are retired by D-042. They are replaced by `code_assigned` / `code_assigned_at`; `registered_at` now means step 5 only. Migration `2026_11_26_000018_move_registration_to_step_five.php` renames the old columns and backfills the statuses; the proposal/confirmation actions accept no new input and are removed by Phase 4C.

@@ -237,6 +237,7 @@ class DocumentRegistryController extends Controller
                 'actor' => $event->actor?->name,
                 'reason' => $event->reason,
                 'occurred_at' => $event->occurred_at?->toISOString(),
+                'self_action' => (bool) (($event->metadata ?? [])['self_action'] ?? false),
             ])->values(),
         ];
     }

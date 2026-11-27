@@ -501,6 +501,111 @@ class FixedDocumentWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_a_multi_role_owner_can_review_verify_and_approve_their_own_document(): void
+    {
+        $fixture = $this->fixture();
+        $owner = $fixture['owner'];
+        $unit = $fixture['unit'];
+        $document = $fixture['document'];
+        $workflow = app(DocumentWorkflowService::class);
+
+        $this->role('OWNER_MULTI', 'Owner multi-role', $owner, $unit->id, [
+            'document.review.division_head' => 'organizational_unit',
+            'document.submission.verify' => 'institution',
+            'document.master_copy.approve.manual_sop_guideline' => 'institution',
+            'document.registry.view' => 'organizational_unit',
+        ]);
+
+        // Review at step 2.
+        $reviewVersion = $document->versions()->create([
+            'sequence_no' => 2,
+            'status' => 'submitted',
+            'workflow_step' => DocumentWorkflowService::STEP_DIVISION_HEAD,
+            'workflow_pass_no' => 1,
+            'created_by_user_id' => $owner->id,
+        ]);
+        $workflow->recordDecision($reviewVersion, $owner, 'reviewed', 'Self review.');
+        $this->assertSame('in_review', $reviewVersion->fresh()->status);
+        $reviewEvent = \App\Models\AuditEvent::query()
+            ->where('event_type', 'version.reviewed')
+            ->where('target_id', $reviewVersion->id)
+            ->firstOrFail();
+        $this->assertTrue((bool) ($reviewEvent->metadata['self_action'] ?? false));
+
+        // Verify at step 3.
+        $verifyVersion = $document->versions()->create([
+            'sequence_no' => 3,
+            'status' => 'in_review',
+            'workflow_step' => DocumentWorkflowService::STEP_KMT_VERIFICATION,
+            'workflow_pass_no' => 1,
+            'created_by_user_id' => $owner->id,
+        ]);
+        $workflow->recordDecision($verifyVersion, $owner, 'verified', 'Self verify.');
+        $this->assertSame('ready_for_approval', $verifyVersion->fresh()->status);
+        $verifyEvent = \App\Models\AuditEvent::query()
+            ->where('event_type', 'version.verified')
+            ->where('target_id', $verifyVersion->id)
+            ->firstOrFail();
+        $this->assertTrue((bool) ($verifyEvent->metadata['self_action'] ?? false));
+
+        // Approve at step 4.
+        $approveVersion = $document->versions()->create([
+            'sequence_no' => 4,
+            'status' => 'ready_for_approval',
+            'workflow_step' => DocumentWorkflowService::STEP_MCC_APPROVAL,
+            'workflow_pass_no' => 1,
+            'created_by_user_id' => $owner->id,
+        ]);
+        $workflow->recordDecision($approveVersion, $owner, 'approved');
+        $this->assertSame('approved', $approveVersion->fresh()->status);
+        $approveEvent = \App\Models\AuditEvent::query()
+            ->where('event_type', 'workflow.approved')
+            ->where('target_id', $approveVersion->id)
+            ->firstOrFail();
+        $this->assertTrue((bool) ($approveEvent->metadata['self_action'] ?? false));
+    }
+
+    public function test_an_owner_without_step_permission_cannot_act(): void
+    {
+        $fixture = $this->fixture();
+        $version = $fixture['version'];
+
+        $this->actingAs($fixture['owner'])
+            ->postJson("/api/documents/{$fixture['document']->id}/versions/{$version->id}/workflow-decisions", [
+                'decision_type' => 'reviewed',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $version->fresh()->workflow_step);
+    }
+
+    public function test_a_different_users_actions_carry_no_self_action_flag(): void
+    {
+        $fixture = $this->fixture();
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version'], $fixture['divisionHead'], 'reviewed', 'Division review.');
+
+        $event = \App\Models\AuditEvent::query()
+            ->where('event_type', 'version.reviewed')
+            ->where('target_id', $fixture['version']->id)
+            ->firstOrFail();
+        $this->assertFalse((bool) ($event->metadata['self_action'] ?? false));
+    }
+
+    public function test_wrong_step_actions_still_return_422(): void
+    {
+        $fixture = $this->fixture();
+
+        $this->actingAs($fixture['kmt'])
+            ->postJson("/api/documents/{$fixture['document']->id}/versions/{$fixture['version']->id}/workflow-decisions", [
+                'decision_type' => 'verified',
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $fixture['version']->fresh()->workflow_step);
+    }
+
     public function test_the_same_kmt_account_may_verify_and_register_and_registration_clears_the_step(): void
     {
         $fixture = $this->fixture();
