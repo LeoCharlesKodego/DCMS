@@ -45,7 +45,7 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-039 | LAN coexistence and session isolation | Approved | DCMS joins the existing single institutional network without VLANs, runs beside the other system on the same client PCs, uses its own app window and a unique session cookie, opens no fixed local port on clients, uses plain HTTP on the LAN, and never adds a VPN or changes adapters. Host discovery, HTTPS/external access, backup scheduling, and data sharing with the other system are deferred. |
 | D-041 | Single approval flow and return rules | Approved | Confirms the fixed five-step chain in D-033 and adds the owner's 2026-11-26 return rules: every return to the owner requires a comment, Returned and Rejected at MCC are the same outcome, a corrected document always restarts at step 2, no step may be skipped on the server, and every return comment stays in the history and is shown to the owner. Supplements D-033; does not supersede it. |
 | D-042 | Registration and archiving at step 5 | Approved | Reserves `registered` for step 5. Code assignment becomes `code_assigned` with `code_assigned_at`/`code_assigned_by_user_id`; step 5 records `registered_at` and the registering KMT user. Rev/version label is assigned only at step 5, deliberately overriding `GUID-002` §VI.2.6. The owner-proposes/KMT-confirms effective-date handshake is dropped; KMT enters Date of Effectivity at registration (default registration date, editable), retention years, and confirms Next Review Date (default effectivity + 3 years, editable). On revision registration the prior released version becomes superseded, with an optional SF/SS remark and date. The Document Control Register row is built from stored data. Supersedes the step-5 date handshake and the pre-review Rev display in D-033. |
-| D-043 | Registration and archiving open items | Open — KMT/RMIC confirmation | Thirteen items remain unresolved and must not be built: Annex 3 distribution/retrieval, physical stamps and handover receipt, e-signature (D-009), rescind-without-replacement, external forms/exemption list, high-risk code route with QMR outside the flow, DRRF form code/annex mismatch (D-023), retention versus immediate shredding (D-011), start of the three-year period (D-011), the Master Code Register versus Document Control Register distinction (D-019), the effective-date gap when a revision is registered ahead of its Date of Effectivity, the email-to-process-owner delivery in GUID-002 §VI.2.5, and whether a multi-role owner may act on their own document at steps 2–4. See the D-043 record below. |
+| D-043 | Registration and archiving open items | Partially resolved 2026-11-27 | Ten of the thirteen items are now decided (D-044 to D-053): Annex 3 stays on paper and in the system; physical stamps, cabinet location, and the handover receipt are recorded in the system; e-signature is not required now (later a per-role setting); no retire/rescind and no delete path; the QMC role and `document.code.approve.high_risk` permission are retained unchanged and the high-risk code route is deferred (D-051); no immediate shredding or automatic deletion (SF/SS records the paper action); the retention period counts from the Date of Effectivity (D-052); Master Code Register and Document Control Register stay separate (D-019 stands); no email of any kind, in-app notifications only; and registering a revision supersedes the prior version at registration, with the new version showing "Effective from <date>" when future-dated (D-053). Three items remain open and must not be built: external forms/exemption list (5), DRRF form code/annex numbering (7), and whether a multi-role owner may act on their own document at steps 2–4 (13). See the D-043 record below. |
 
 ## Decision recording template
 
@@ -114,25 +114,125 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 
 | # | Open item | Existing reference | What remains unresolved | Confirmation needed from |
 |---|---|---|---|---|
-| 1 | Annex 3 distribution and retrieval | Annex 3; D-022 | Whether copy type, number of copies issued, distribution and retrieval signatures stay on paper or become system records | KMT / RMIC |
-| 2 | Physical stamps and handover receipt | `GUID-001` definitions, §V.5.1.9, §V.5.3.3.1; Annex 2; D-022 | Blue/Purple/Red stamps, master-copy cabinet, and the DRRF “returned document received by” handover | KMT / RMIC |
-| 3 | Electronic signature | D-009 | Whether the authenticated registration action is sufficient or a legally compliant signature is required | KMT / RMIC (D-009 also needs owner/administration input) |
-| 4 | Rescind without replacement | `GUID-001` §V.2 “Obsolete”; D-032 superseded by D-033 | How a document is retired when no newer version replaces it | KMT / RMIC |
+| 1 | Annex 3 distribution and retrieval | Annex 3; D-022; D-044 | **Decided (D-044):** kept on paper AND in the system. | Decided 2026-11-27 |
+| 2 | Physical stamps and handover receipt | `GUID-001` definitions, §V.5.1.9, §V.5.3.3.1; Annex 2; D-022; D-045 | **Decided (D-045):** Blue (master), Purple (authorized), Red (superseded) stamps, cabinet location, and the handover receipt are recorded in the system. | Decided 2026-11-27 |
+| 3 | Electronic signature | D-009; D-046 | **Decided (D-046):** not required now. Later becomes a per-role setting, so only roles that need it get the signature step. Deferred. | Decided 2026-11-27 (deferred) |
+| 4 | Rescind without replacement | `GUID-001` §V.2 “Obsolete”; D-032 superseded by D-033; D-047 | **Decided (D-047):** no retire/rescind action. Registered documents stay in the database permanently; superseded versions stay as history. No delete path. | Decided 2026-11-27 |
 | 5 | External forms and exemption list | `GUID-002` §III; `GUID-001` §V.5.1.4, §V.5.1.6–5.1.7 | How external codes are registered and how the exemption list is maintained | KMT / RMIC |
-| 6 | High-risk code route | `GUID-002` §V.0.2, §VI.2.5 | Quality Management Committee approval of proposed codes and MCC/QMR notification; QMR is outside the approval flow | KMT / RMIC (MCC and QMR consulted) |
+| 6 | High-risk code route | `GUID-002` §V.0.2, §VI.2.5; D-051 | **Decided (D-051):** the Quality Management Committee role and its `document.code.approve.high_risk` permission are retained unchanged in the seeder. The high-risk code approval route is not built now (deferred). Do not remove or rename the role. | Decided 2026-11-27 |
 | 7 | DRRF form code and annex numbering | D-023 | `ONP-QMS-KMT-FORM-002` versus `ONP-QMS-FORM-001`, and the Annex 3/4 numbering mismatch | KMT / RMIC |
-| 8 | Retention versus immediate shredding | `GUID-001` §V.5.3.4.1–5.3.4.2; D-011 | “Three years or until rescinded/revised” versus immediate shredding of sensitive double-sided obsolete copies | KMT / RMIC |
-| 9 | Start of the three-year period | `GUID-001` §V.5.3.4.1; D-011 | Whether retention runs from creation, supersession, or another trigger | KMT / RMIC |
-| 10 | Master Code Register versus Document Control Register | D-019 | Whether the two registers stay separate and which fields belong in each | KMT / RMIC |
-| 11 | Effective-date gap | D-042 | When KMT registers a revision with a future Date of Effectivity, the prior version is superseded immediately (registration is the release event) while the new version is not yet effective, so no version is effective for that interval. Whether a gap is allowed, limited, or closed by deferring supersession is unresolved; the registry and distribution inbox show “Effective from <date>” on the released version in the meantime | KMT / RMIC |
-| 12 | Email to Process Owner | `GUID-002` §VI.2.5 | The guideline directs that the Process Owner be emailed when a document is returned for correction. Email delivery is not built: only local in-app notifications exist, the LAN has no mail relay, and no external delivery is permitted without approval. Whether, how, and to which address email is sent remains open | KMT / RMIC (owner/IT for mail relay) |
+| 8 | Retention versus immediate shredding | `GUID-001` §V.5.3.4.1–5.3.4.2; D-011; D-048 | **Decided (D-048):** no immediate shredding and no automatic deletion of anything. The SF/SS remark only records what KMT did with the paper copy. | Decided 2026-11-27 |
+| 9 | Start of the three-year period | `GUID-001` §V.5.3.4.1; D-011; D-052 | **Decided (D-052):** the retention period counts from the Date of Effectivity. The read-only Document Control Register row shows a "Retention until" date computed as effectivity date + retention years. Nothing is deleted or archived based on it. | Decided 2026-11-27 |
+| 10 | Master Code Register versus Document Control Register | D-019; D-049 | **Decided (D-049):** keep the Master Code Register and the Document Control Register separate (D-019 stands). | Decided 2026-11-27 |
+| 11 | Effective-date gap | D-042; D-053 | **Decided (D-053):** keep current behavior. Registering a revision supersedes the prior version at registration, and the new version shows "Effective from <date>" when future-dated. Every version's history shows `registered_at`, `effective_date`, and `superseded_at`, and the audit events for registration and supersession include them. | Decided 2026-11-27 |
+| 12 | Email to Process Owner | `GUID-002` §VI.2.5; D-050 | **Decided (D-050):** no email of any kind, including the approved-code email in GUID-002 §VI.2.5. In-app notifications only. | Decided 2026-11-27 |
 | 13 | Owner acting on their own document at steps 2–4 | D-041; `specifications/SPEC.md` §2.7 | The current server refuses a decision when the actor is the version creator or the document owner (`DocumentWorkflowService::canActOnStep`), even if that account also holds the Division Head, KMT, or MCC permission. The rule applies to every step, so a multi-role owner can never review, verify, or approve their own document. Whether that separation-of-duties rule is intended for all three steps, or should allow self-review where the person genuinely holds the office, is a governance question, not an implementation choice | KMT / MCC |
 
-- Reason: The project owner directed that these details be logged for KMT/RMIC confirmation rather than decided or built.
+- Reason: The project owner directed that these details be logged for KMT/RMIC confirmation rather than decided or built. On 2026-11-27 the owner decided items 1, 2, 3, 4, 6, 8, 9, 10, 11, and 12 (D-044 to D-053); items 5, 7, and 13 remain open.
 - Impacted files/modules: `governance/OPEN_DECISIONS.md`; future `reference/PLAN.md` tasks; registration and distribution design.
-- Approved by: Project owner (logging only)
-- Date: 2026-11-26
-- Status: Open — KMT/RMIC confirmation
+- Approved by: Project owner (logging 2026-11-26; partial decisions 2026-11-27)
+- Date: 2026-11-26 (logging); 2026-11-27 (partial decisions)
+- Status: Partially resolved — 3 of 13 items remain open
+
+### D-044 — Annex 3 distribution and retrieval: paper and system
+
+- Decision ID: D-044
+- Question: Does Annex 3 distribution/retrieval stay on paper only, or also become a system record? (D-043 item 1)
+- Approved decision: Both. Annex 3 stays on paper AND in the system: copy type, number of copies issued, distribution and retrieval signatures are recorded in the system as well as on paper.
+- Impacted files/modules: future Phase 4D.1; distribution and register views.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
+
+### D-045 — Physical stamps, master-copy cabinet, and handover receipt recorded in the system
+
+- Decision ID: D-045
+- Question: Are the Blue/Purple/Red stamps, cabinet location, and handover receipt recorded in the system? (D-043 item 2)
+- Approved decision: Yes. Blue (master), Purple (authorized), and Red (superseded) stamps, the master-copy cabinet location, and the DRRF "returned document received by" handover receipt are recorded in the system.
+- Impacted files/modules: future Phase 4D.2; registration and register views.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
+
+### D-046 — Electronic signature: not required now, later a per-role setting
+
+- Decision ID: D-046
+- Question: Is an electronic signature required for registration? (D-043 item 3; D-009)
+- Approved decision: Not required now. The authenticated registration action is sufficient. Later, e-signature becomes a per-role setting, so only roles that need it get the signature step. Deferred.
+- Impacted files/modules: future per-role setting; authentication and registration.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved (deferred)
+
+### D-047 — No retire/rescind action; permanent retention
+
+- Decision ID: D-047
+- Question: How is a document retired when no newer version replaces it? (D-043 item 4)
+- Approved decision: No retire or rescind action. Registered documents stay in the database permanently and superseded versions stay as history. Do not add any delete path.
+- Impacted files/modules: lifecycle and data model; no delete path may be added.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
+
+### D-048 — No immediate shredding or automatic deletion; SF/SS records the paper action
+
+- Decision ID: D-048
+- Question: Immediate shredding versus retention of sensitive obsolete copies? (D-043 item 8; D-011)
+- Approved decision: No immediate shredding and no automatic deletion of anything. The SF/SS remark only records what KMT did with the paper copy.
+- Impacted files/modules: registration remarks; no deletion jobs.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
+
+### D-049 — Master Code Register and Document Control Register stay separate
+
+- Decision ID: D-049
+- Question: Do the two registers stay separate? (D-043 item 10; D-019)
+- Approved decision: Yes. Keep the Master Code Register and the Document Control Register separate. D-019 stands.
+- Impacted files/modules: code numbering and register views.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
+
+### D-050 — No email of any kind; in-app notifications only
+
+- Decision ID: D-050
+- Question: Email delivery to the Process Owner and the approved-code email? (D-043 item 12; GUID-002 §VI.2.5)
+- Approved decision: No email of any kind, including the approved-code email in GUID-002 §VI.2.5. In-app notifications only.
+- Impacted files/modules: notification service; no mail relay or email delivery.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
+
+### D-051 — High-risk code route deferred; QMC role retained
+
+- Decision ID: D-051
+- Question: Is the Quality Management Committee approval route for high-risk codes built now? (D-043 item 6; GUID-002 §V.0.2, §VI.2.5)
+- Approved decision: The Quality Management Committee role and its `document.code.approve.high_risk` permission are retained unchanged in the seeder. The high-risk code approval route is not built now (deferred). Do not remove or rename the role.
+- Impacted files/modules: `backend/database/seeders/OnpRolePermissionSeeder.php`; no route or workflow change.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved (deferred)
+
+### D-052 — Retention period counts from the Date of Effectivity
+
+- Decision ID: D-052
+- Question: When does the retention period start? (D-043 item 9; GUID-001 §V.5.3.4.1; D-011)
+- Approved decision: The retention period counts from the Date of Effectivity. The read-only Document Control Register row shows a "Retention until" date computed as effectivity date + retention years. Nothing is deleted or archived based on it.
+- Impacted files/modules: `backend/app/Http/Controllers/DocumentRegistryController.php`; `frontend/src/DocumentRegistry.tsx`; `frontend/src/api.ts`.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
+
+### D-053 — Revision registration supersedes the prior version; all three dates recorded
+
+- Decision ID: D-053
+- Question: What happens to the effective-date gap when a revision is registered with a future Date of Effectivity? (D-043 item 11; D-042)
+- Approved decision: Keep current behavior. Registering a revision supersedes the prior version at registration, and the new version shows "Effective from <date>" when future-dated. Every version's history shows `registered_at`, `effective_date`, and `superseded_at`, and the audit events for registration and supersession include them.
+- Impacted files/modules: `backend/app/Services/DocumentLifecycleService.php`; `backend/app/Http/Controllers/DocumentRegistryController.php`; `frontend/src/DocumentRegistry.tsx`; `frontend/src/api.ts`.
+- Approved by: Project owner
+- Date: 2026-11-27
+- Status: Approved
 
 ### D-034 — Installer roles and bundled components
 

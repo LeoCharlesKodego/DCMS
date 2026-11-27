@@ -457,6 +457,50 @@ class FixedDocumentWorkflowTest extends TestCase
         $this->assertDatabaseHas('audit_events', ['event_type' => 'version.superseded', 'target_id' => $prior->id]);
     }
 
+    public function test_a_revision_registered_ahead_of_its_effectivity_date_stores_and_shows_all_three_dates(): void
+    {
+        $fixture = $this->approvedFixture();
+        $lifecycle = app(DocumentLifecycleService::class);
+        $first = $lifecycle->act($fixture['version']->fresh(), $fixture['kmt'], 'register', [
+            'effective_date' => '2026-11-01',
+            'retention_years' => 7,
+        ]);
+
+        $next = $this->newApprovedVersion($fixture['document'], 2);
+        $future = '2027-06-15';
+        $registered = $lifecycle->act($next, $fixture['kmt'], 'register', [
+            'effective_date' => $future,
+            'retention_years' => 7,
+            'revision_kind' => 'minor',
+        ]);
+
+        $prior = $first->fresh();
+        $this->assertSame('superseded', $prior->status);
+        $this->assertNotNull($prior->superseded_at);
+        $this->assertSame('1.1', $registered->revision_label);
+        $this->assertSame($future, $registered->effective_date->format('Y-m-d'));
+        $this->assertNotNull($registered->workflowDecisions()->where('decision_type', 'registered')->first()?->decided_at);
+
+        // The registry payload exposes all three dates per version.
+        $this->actingAs($fixture['kmt'])
+            ->getJson('/api/documents')
+            ->assertOk()
+            ->assertJsonPath('data.0.versions.0.superseded_at', $prior->superseded_at->toISOString())
+            ->assertJsonPath('data.0.versions.1.effective_date', $future)
+            ->assertJsonPath('data.0.versions.1.registered_at', $registered->workflowDecisions()->where('decision_type', 'registered')->first()->decided_at->toISOString());
+
+        $this->assertDatabaseHas('audit_events', [
+            'document_id' => $fixture['document']->id,
+            'event_type' => 'version.registered',
+            'target_id' => $registered->id,
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'document_id' => $fixture['document']->id,
+            'event_type' => 'version.superseded',
+            'target_id' => $prior->id,
+        ]);
+    }
+
     public function test_the_same_kmt_account_may_verify_and_register_and_registration_clears_the_step(): void
     {
         $fixture = $this->fixture();

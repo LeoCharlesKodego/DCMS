@@ -348,6 +348,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
           <tr><th scope="row">Date of Effectivity</th><td>{effectiveFromText(document) ?? '—'}</td></tr>
           <tr><th scope="row">Date Registered</th><td>{document.registered_at ? new Date(document.registered_at).toLocaleDateString() : '—'}</td></tr>
           <tr><th scope="row">Retention period</th><td>{document.retention_years !== null ? `${document.retention_years} year(s)` : '—'}</td></tr>
+          <tr><th scope="row">Retention until</th><td>{document.retention_until ? new Date(document.retention_until).toLocaleDateString() : '—'}</td></tr>
           <tr><th scope="row">Next review</th><td>{document.next_review_date ?? '—'}</td></tr>
           <tr><th scope="row">Remarks</th><td>{document.remarks ?? '—'}</td></tr>
           <tr><th scope="row">Registered by (KMT)</th><td>{document.registered_by ?? '—'}</td></tr>
@@ -360,6 +361,8 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
         </div>
         <small>{version.is_effective_from_future && version.effective_from ? `Effective from ${version.effective_from}` : version.effective_date ? `Effective ${version.effective_date}` : version.revision_status === 'pending_registration' ? 'No Rev until KMT registers this version' : 'No effective date recorded'}</small>
         {version.next_review_date && <small>Next review {version.next_review_date}</small>}
+        {version.registered_at && <small>Registered {new Date(version.registered_at).toLocaleDateString()}</small>}
+        {version.superseded_at && <small>Superseded {new Date(version.superseded_at).toLocaleDateString()}</small>}
         {version.change_summary && <p>{version.change_summary}</p>}
         {version.lifecycle_note && <small className="lifecycle-note">{version.lifecycle_note}</small>}
         {(version.workflow.step_no !== null || version.status === 'returned_for_revision') && <WorkflowProgress version={version} />}

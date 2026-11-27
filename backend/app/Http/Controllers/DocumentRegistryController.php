@@ -36,6 +36,7 @@ class DocumentRegistryController extends Controller
             'masterCodeRegisterEntry:id,document_id,base_code,sequence_number,assigned_at,document_type_component_id',
             'masterCodeRegisterEntry.documentTypeComponent:id,code,name',
             'versions.files',
+            'versions.workflowDecisions',
             'auditEvents.actor:id,name',
         ])->orderByDesc('created_at');
         if (! $canViewInstitution) {
@@ -158,6 +159,10 @@ class DocumentRegistryController extends Controller
         $revisionLabel = $registeredVersion?->revision_label;
         $effectiveDate = $registeredVersion?->effective_date ?? $document->effective_date;
         $effectiveFrom = $registeredVersion?->effective_date?->format('Y-m-d');
+        $retentionUntil = null;
+        if ($effectiveDate !== null && $document->retention_years !== null) {
+            $retentionUntil = date('Y-m-d', strtotime($effectiveDate->format('Y-m-d').' +'.$document->retention_years.' years'));
+        }
 
         return [
             'id' => $document->id,
@@ -180,6 +185,7 @@ class DocumentRegistryController extends Controller
             'effective_from' => $effectiveFrom,
             'is_effective_from_future' => $effectiveFrom !== null && $effectiveFrom > \App\Models\Institution::localDate(),
             'retention_years' => $document->retention_years,
+            'retention_until' => $retentionUntil,
             'remarks' => $document->remarks,
             'registered_at' => $document->registered_at?->toISOString(),
             'registered_by' => $document->registeredBy?->name,
@@ -194,6 +200,7 @@ class DocumentRegistryController extends Controller
                 'effective_from' => $version->status === 'released' ? $version->effective_date?->format('Y-m-d') : null,
                 'is_effective_from_future' => $version->status === 'released'
                     && $version->effective_date?->format('Y-m-d') > \App\Models\Institution::localDate(),
+                'registered_at' => $version->workflowDecisions->firstWhere('decision_type', 'registered')?->decided_at?->toISOString(),
                 'superseded_at' => $version->superseded_at?->toISOString(),
                 'supersession_remark' => $version->supersession_remark,
                 'supersession_remark_date' => $version->supersession_remark_date?->format('Y-m-d'),

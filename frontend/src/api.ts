@@ -70,6 +70,7 @@ export type DocumentVersionRow = {
   next_review_date: string | null
   effective_from: string | null
   is_effective_from_future: boolean
+  registered_at: string | null
   superseded_at: string | null
   supersession_remark: string | null
   supersession_remark_date: string | null
@@ -122,6 +123,7 @@ export type DocumentRow = {
   effective_from: string | null
   is_effective_from_future: boolean
   retention_years: number | null
+  retention_until: string | null
   registered_at: string | null
   registered_by: string | null
   remarks: string | null

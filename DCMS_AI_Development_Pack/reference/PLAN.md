@@ -173,8 +173,21 @@ been edited under this phase. Tasks remain unchecked until implementation and ve
 - [x] 4C.6 Add tests for the three return paths — Division, KMT format review, and MCC — proving the document restarts at step 2 and cannot move directly to MCC. Add registration tests: no Rev before registration; Rev/version assigned at registration; effective date default and edit; next review default; prior version superseded; SF/SS remark; Document Control Register row; refusal of missing registration fields; refusal of a skipped step.
   - Done 2026-11-26 at service and HTTP level, including duplicate label → 422 through the endpoint, permission → 403 for Owner/Division Head/MCC/format reviewer, pre-step-5 → 422, retired actions → 422, pending/registered/future-effective registry payloads, and return-history access. Full suite: 68 tests, 486 assertions.
 - [x] 4C.7 Update the UAT scenarios, test evidence, training guide, and role guidance to the D-041/D-042 behavior; run the full PHPUnit suite and frontend build; present the phase for owner review.
+  - 2026-11-27: D-043 items 6, 9, and 11 decided (D-051–D-053). QMC role and permission retained with the high-risk code route deferred; retention counts from the Date of Effectivity with a "Retention until" date in the Document Control Register row; revision registration keeps superseding the prior version at registration and shows "Effective from <date>" when future-dated, with `registered_at`, `effective_date`, and `superseded_at` recorded on every version and in the registration/supersession audit events. Items 5, 7, and 13 remain open.
   - Done 2026-11-27 (Stage 5b): DATABASE_SCHEMA, ROLES_AND_PERMISSIONS, PHASE8_UAT_SCENARIOS, USER_TRAINING_GUIDE, TESTING_AND_VERIFICATION, and PHASE8_TEST_EVIDENCE updated; `kmt_release` key documented in SPEC.md. PHPUnit 76/536, frontend build, and Chromium E2E 52 passed; 5 walkthrough screenshots captured.
 - [ ] 4C.8 GATE: Phase 4C verified and approved by owner.
+
+## Phase 4D: Registration records and handover (D-044, D-045; owner-approved 2026-11-27)
+Scope: keep Annex 3 distribution/retrieval on paper **and** in the system, and
+record the physical stamps (Blue master, Purple authorized, Red superseded),
+master-copy cabinet location, and the DRRF handover receipt in the system.
+Do not start until Phase 4C is verified and approved.
+- [ ] 4D.0 Break into small tasks and obtain owner approval before any code edit.
+- [ ] 4D.1 Annex 3 distribution and retrieval register: paper form plus a system
+  record of copy type, number of copies issued, distribution and retrieval
+  signatures (D-044).
+- [ ] 4D.2 Stamp and handover records: Blue/Purple/Red stamps, master-copy cabinet
+  location, and the DRRF "returned document received by" handover (D-045).
 
 ## Phase 5: Distribution (LOCKED until Phase 4 approved)
 Scope: distribution targets, exact-version distribution, acknowledgment tracking,

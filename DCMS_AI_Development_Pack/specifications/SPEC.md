@@ -53,7 +53,7 @@ Step 1 is the owner's submission action, not a stored workflow step: a submitted
 Registration fields (step 5):
 
 - `effective_date` — Date of Effectivity, defaulting to the registration date and editable by KMT.
-- `retention_years` — entered by KMT.
+- `retention_years` — entered by KMT. The retention period counts from the Date of Effectivity (D-052); the Document Control Register row shows a "Retention until" date of effectivity + retention years.
 - `next_review_date` — defaulting to Date of Effectivity + 3 years and editable by KMT.
 - `supersession_remark` — optional `SF` (Superseded-Reference) or `SS` (Superseded-Shredded) with a date, recorded on the prior released version when a revision is registered.
 
@@ -92,8 +92,9 @@ Document-level status becomes `active` when a version is registered. Code assign
 - `document_versions.workflow_pass_no` counts resubmission passes; it is 0 for a version that has never been submitted.
 - `document_workflow_decisions` stores `document_version_id`, `step_key`, `pass_no`, `actor_user_id`, `decision_type`, `comment`, and `decided_at`, append-only.
 - `document_versions.revision_label` is null until registration. `document_versions.version_code` is written at registration as `<base_code> Rev <revision_label>`. `documents.current_revision_label` is updated at registration only.
-- `document_versions.effective_date`, `document_versions.next_review_date`, and `documents.retention_years` hold the registration metadata. `documents.effective_date` mirrors the registered version for register display.
+- `document_versions.effective_date`, `document_versions.next_review_date`, and `documents.retention_years` hold the registration metadata. `documents.effective_date` mirrors the registered version for register display. The retention period counts from the Date of Effectivity; the read-only Document Control Register row shows a "Retention until" date computed as effectivity date + retention years. Nothing is deleted or archived based on it.
 - A superseded version stores `superseded_at` and, when KMT records one, the SF/SS remark and its date.
+- Each version's registration timestamp is the `decided_at` of its registration decision; the registry exposes `registered_at`, `effective_date`, and `superseded_at` per version. The audit events for registration and supersession include `registered_at`, `effective_date`, and `superseded_at`.
 - The Document Control Register row is assembled from stored data: document control code and version, title, type, origination, Date of Effectivity, Date Registered, retention period, remarks, and the registering KMT user. It is not separately keyed in by KMT.
 - The register payload exposes each version's `workflow` state (step, step number, label, allowed decisions, whether the viewer can decide, waiting-on text, pass number), a `return_history` list for every return or rejection, and, for a returned version, a `return_reason` block for the latest one.
 - Migration backfill: a version in the retired `scheduled` status becomes `approved` (still awaiting step 5) and keeps its stored `effective_date` as the date the registration form pre-fills; a stored `proposed_effective_date` is kept only as historical evidence and does not bind KMT. A document in the retired `registered` status becomes `code_assigned`. Documents with a released version get `documents.registered_at` and `registered_by_user_id` from the release audit event where one exists. No stored version `revision_label` is cleared: migration imports keep their source label, and legacy in-flight versions keep theirs while the interface shows them as pending registration.
@@ -104,7 +105,7 @@ Document-level status becomes `active` when a version is registered. Code assign
 - No delegation, substitute reviewer, parallel stages, quorum above one, optional stages, or escalation.
 - No per-document-type authority matrix and no workflow templates.
 - No electronic signature beyond the authenticated action and its audit record (D-009 remains open).
-- Annex 3 distribution/retrieval, physical stamps and handover receipt, external forms and the exemption list, the high-risk code route, the DRRF form-code mismatch, retention-versus-shredding, the start of the retention period, and the two-register distinction remain open under D-043.
+- External forms and the exemption list, the DRRF form-code mismatch, and whether a multi-role owner may act on their own document at steps 2–4 remain open under D-043. Annex 3 distribution/retrieval, physical stamps and handover receipt, the high-risk code route (deferred), retention-versus-shredding, the start of the retention period (counts from the Date of Effectivity), and the two-register distinction are decided (D-044, D-045, D-051, D-048, D-052, D-049).
 
 ## 7. API surface
 

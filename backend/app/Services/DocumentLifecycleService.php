@@ -223,6 +223,8 @@ class DocumentLifecycleService
             'revision_kind' => $kind,
             'version_code' => $versionCode,
             'effective_date' => $effectiveDate,
+            'registered_at' => now()->toISOString(),
+            'superseded_at' => null,
             'next_review_date' => $nextReview,
             'retention_years' => (int) $retention,
         ]);
@@ -238,6 +240,9 @@ class DocumentLifecycleService
             $this->audit->record('document_version', $priorVersion->id, $document, $actor, 'version.superseded', 'released', 'superseded', 'Superseded when the next version was registered.', [
                 'superseded_by_version_id' => $version->id,
                 'supersession_remark' => $isImmediatePredecessor ? $remark ?: null : null,
+                'registered_at' => null,
+                'effective_date' => null,
+                'superseded_at' => now()->toISOString(),
             ]);
         }
 
@@ -254,6 +259,8 @@ class DocumentLifecycleService
         $this->audit->record('document', $document->id, $document, $actor, 'document.registered', $previousDocumentState, 'active', null, [
             'revision_label' => $label,
             'effective_date' => $effectiveDate,
+            'registered_at' => now()->toISOString(),
+            'superseded_at' => null,
             'supersession_remark' => $remark ?: null,
         ]);
 
