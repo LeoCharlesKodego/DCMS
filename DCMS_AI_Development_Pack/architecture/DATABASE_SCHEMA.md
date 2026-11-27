@@ -61,18 +61,22 @@ This lookup provides the classification required by FR-04.2 without hard-coding 
 | `document_type_id` | unsigned bigint | Required FK to `document_types.id` |
 | `category_id` | unsigned bigint, nullable | FK to `document_categories.id` |
 | `classification_id` | unsigned bigint, nullable | FK to `document_classifications.id`; null only while incomplete/draft if approved |
-| `current_revision_label` | varchar | Major.Minor label; starts at `1.0` and is displayed separately from the base code |
+| `current_revision_label` | varchar, nullable | Major.Minor display cache written at step-5 registration (D-042); null for documents with no released version; never cleared for imported source labels |
+| `code_assigned_at` | timestamp, nullable | When the official code was assigned (step 1); renamed from `registered_at` in D-042 |
+| `code_assigned_by_user_id` | unsigned bigint, nullable | FK to the KMT user who assigned the code |
+| `registered_at` | timestamp, nullable | When step-5 registration was recorded (D-042) |
+| `registered_by_user_id` | unsigned bigint, nullable | FK to the registering KMT user |
+| `effective_date` | date, nullable | Current version's assigned effective date, mirrored for register display |
+| `next_review_date` | date, nullable | Next review date recorded at registration (D-042) |
+| `workflow_warning` | varchar(500), nullable | Set when a forward step has no eligible active account; cleared when the step later succeeds (D-043 item 13) |
 | `title` | varchar | Required registry title |
 | `owner_user_id` | unsigned bigint | Required FK to the confirmed user table; implements owner requirement |
 | `owning_unit_id` | unsigned bigint | Required FK to the confirmed organizational-unit table |
-| `registered_at` | timestamp, nullable | When registration was recorded, matching the ONP register |
-| `registered_by_user_id` | unsigned bigint, nullable | FK to the registering user; actual authority is enforced by Phase 4/role configuration |
-| `effective_date` | date, nullable | Current version's assigned effective date, mirrored for register display |
 | `status` | varchar | Current document-level lifecycle state, validated by domain logic |
 | `created_by_user_id` | unsigned bigint | FK to user who created the record |
 | `updated_by_user_id` | unsigned bigint, nullable | FK to last metadata editor |
 
-Document-level states include the initial registration states `pending_code` and `registered`, then `active` and `under_revision`; withdrawal/archive transitions require their source-defined authority. Status remains separate from version and workflow state.
+Document-level states include `pending_code` (awaiting an official code), `code_assigned` (code assigned, awaiting step-5 registration), and `active` (registered); `under_revision` follows a return; withdrawal/archive transitions require their source-defined authority. Status remains separate from version and workflow state.
 
 The Document Control Register is represented by `documents`; the Master Code Register is a separate table. A registered document obtains its base code through its one-to-one Master Code Register entry. The displayed identifier appends `Rev {current_revision_label}`; the base code excludes revision. Enforce global uniqueness on base codes and on (`code_prefix`, `sequence_number`). Store code components exactly as written in the official lists. Preserve source duplicates with conflict flags and block conflicted components from new assignments.
 
@@ -100,15 +104,20 @@ Stores each KMT code assignment independently of the Document Control Register. 
 | `id` | unsigned bigint | Primary key |
 | `document_id` | unsigned bigint | Required FK to `documents.id` |
 | `sequence_no` | unsigned integer | Internal ordering only; unique with `document_id` |
-| `revision_label` | varchar | Major.Minor label under D-020; starts at `1.0`, advances by `.1`, or to the next major `.0` |
-| `proposed_effective_date` | date, nullable | Date proposed by the Process Owner after approval; KMT must confirm the same date |
-| `effective_date` | date, nullable | Date confirmed by KMT separately from approval and release |
+| `revision_label` | varchar(16), nullable | Major.Minor label assigned only at step-5 registration (D-042); null until then; unique within a document |
+| `revision_kind` | varchar(8), nullable | `major` or `minor`; derived from the prior released label at registration |
+| `next_review_date` | date, nullable | Next review date recorded at registration (D-042) |
+| `superseded_at` | timestamp, nullable | When a newer version was registered (D-042) |
+| `supersession_remark` | varchar(16), nullable | SF/SS remark code recorded at registration |
+| `supersession_remark_date` | date, nullable | Date of the supersession remark |
+| `proposed_effective_date` | date, nullable | Retired by D-042; retained for migration compatibility |
+| `effective_date` | date, nullable | Date confirmed by KMT at registration |
 | `version_code` | varchar, nullable | Exact full code printed/recorded for this version, if it differs by revision; never parsed or reconstructed |
 | `change_summary` | text, nullable | Change reason/summary for this version |
-| `status` | varchar | Current version state; separate from document/workflow state |
+| `status` | varchar | Current version state; separate from document/workflow state (`scheduled` retired) |
 | `created_by_user_id` | unsigned bigint | FK to user who created the version |
 
-Uploaded versions start in `draft`. The lifecycle service enforces submission, review, return, approval, date proposal, KMT date confirmation, scheduling, release, and supersession transitions and records each change in `audit_events`. It applies source authority only where the original guideline specifies it; unresolved document-type authority remains blocked for later workflow configuration. Approval, Process Owner date proposal, KMT date confirmation, and release are separate audit events. A status string alone cannot authorize an action.
+Uploaded versions start in `draft`. The lifecycle service enforces submission, review, return, approval, step-5 registration, and supersession transitions and records each change in `audit_events`. Registration (not a separate release) assigns the Rev/version code, effective date, retention, next review date, and supersession data. It applies source authority only where the original guideline specifies it; unresolved document-type authority remains blocked for later workflow configuration. Approval, Process Owner date proposal, KMT date confirmation, and release are separate audit events. A status string alone cannot authorize an action.
 
 Constraint proposal: unique (`document_id`, `sequence_no`). Do not constrain `revision_label` to be unique. `sequence_no` is an internal row order, not ONP's official revision-number scheme.
 

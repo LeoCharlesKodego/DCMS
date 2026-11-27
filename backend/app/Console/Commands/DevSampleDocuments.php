@@ -108,13 +108,13 @@ class DevSampleDocuments extends Command
             return (string) $document->masterCodeRegisterEntry()->value('base_code');
         };
 
-        $uploadDraft = function (Document $document, string $code) use ($audit, $owner, $storage): DocumentVersion {
+        $uploadDraft = function (Document $document, string $code, array $meta = []) use ($audit, $owner, $storage): DocumentVersion {
             $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'dcms-sample-'.bin2hex(random_bytes(6)).'.pdf';
             file_put_contents($path, $this->fictionalPdf($code));
             try {
                 $upload = new UploadedFile($path, $code.'.pdf', 'application/pdf', null, true);
 
-                return $storage->createVersion($document, $owner, [], [$upload], $audit);
+                return $storage->createVersion($document, $owner, $meta, [$upload], $audit);
             } finally {
                 @unlink($path);
             }
@@ -159,6 +159,33 @@ class DevSampleDocuments extends Command
             'due_at' => now()->addDays(7)->toDateString(),
         ]);
 
+        // 5. Awaiting registration behind a released version whose stored label is
+        // not Major.Minor, so the registration form can exercise the explicit-label
+        // validation path. Source labels are preserved, never rewritten.
+        $legacy = $makeDocument('Legacy label procedure');
+        $legacyCode = $assignCode($legacy);
+        $legacyReleased = $uploadDraft($legacy, $legacyCode);
+        $legacyReleased->update([
+            'revision_label' => 'A',
+            'revision_kind' => null,
+            'version_code' => $legacyCode.' Rev A',
+            'status' => 'released',
+            'effective_date' => now()->subYear()->toDateString(),
+            'next_review_date' => now()->addYears(2)->toDateString(),
+        ]);
+        $legacy->update([
+            'status' => 'active',
+            'current_revision_label' => 'A',
+            'effective_date' => now()->subYear()->toDateString(),
+            'next_review_date' => now()->addYears(2)->toDateString(),
+        ]);
+        $audit->record('document_version', $legacyReleased->id, $legacy, $kmtRelease, 'version.registered', 'draft', 'released');
+        $legacyNext = $uploadDraft($legacy, $legacyCode, ['change_summary' => 'Sample: fictional revision behind a source label.']);
+        $legacyNext = $lifecycle->act($legacyNext, $owner, 'submit');
+        $workflow->recordDecision($legacyNext, $divisionHead, 'reviewed', 'Sample: fictional Division Head review recorded.');
+        $workflow->recordDecision($legacyNext, $kmt, 'verified', 'Sample: fictional submission checks reviewed.');
+        $workflow->recordDecision($legacyNext, $mcc, 'approved', 'Sample: fictional final approval recorded.');
+
         $this->grantLocalOwnerScope($unitId);
 
         $this->table(['Sample document', 'Code', 'Status'], [
@@ -166,6 +193,7 @@ class DevSampleDocuments extends Command
             [$draft->title, (string) $draft->fresh()->masterCodeRegisterEntry()->value('base_code'), (string) $draftVersion->fresh()->status],
             [$returned->title, (string) $returned->fresh()->masterCodeRegisterEntry()->value('base_code'), (string) $returnedVersion->fresh()->status],
             [$released->title, (string) $released->fresh()->masterCodeRegisterEntry()->value('base_code'), (string) $releasedVersion->fresh()->status],
+            [$legacy->title, $legacyCode, (string) $legacyNext->fresh()->status],
         ]);
         $this->line('Fictional sample documents only. They live in database/local-dev.sqlite and are never seeded in production.');
 

@@ -27,6 +27,9 @@ Record each scenario in `TESTING_AND_VERIFICATION.md` with tester, date, environ
 | UAT-19 | Notifications | Receive a distribution notification and mark it read | Notification is visible only to its intended user; read state is saved |
 | UAT-20 | Recovery | Restore the database and private files into a non-production environment, then check sample file hashes and workflows | Restore evidence proves both database and file integrity; production data is not overwritten |
 | UAT-21 | Usability/accessibility | Complete common tasks at supported desktop widths using keyboard and assistive technology as available | Labels, validation, status, keyboard focus, and next actions are understandable; defects are recorded |
+| UAT-22 | Registration | KMT registers an approved version with an effective date, retention, next review, and an SF/SS remark; an unparseable prior label requires an explicit revision label | The version receives its Rev only at registration; the Document Control Register row shows code, title, type, origination, effectivity, registration, retention, next review, remarks, and registering KMT; prior versions are superseded |
+| UAT-23 | Registration | A forward step has no eligible active account | The document shows a visible warning naming the step and permission; an administrator assigns the role before the document can move on; the warning clears on the next successful forward |
+| UAT-24 | Returns | Division, KMT, or MCC returns a version with a reason | The owner sees every return with actor, time, step, pass, and text; the version restarts at Division: Review; a skipped step is refused |
 
 ## Acceptance and sign-off
 

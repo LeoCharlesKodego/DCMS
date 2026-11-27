@@ -9,7 +9,7 @@ import { signIn, watchConsole } from './support/session'
 const widgets = [
   { key: 'accounts', label: 'Account and settings administration', count: 3 },
   { key: 'verification', label: 'Items awaiting KMT verification or code assignment', count: 0 },
-  { key: 'release', label: 'Approved documents awaiting effective date or release', count: 4 },
+  { key: 'items_to_register', label: 'Approved documents awaiting KMT: Registration and Archiving', count: 4 },
   { key: 'records', label: 'Records and disposition work', count: null },
 ]
 

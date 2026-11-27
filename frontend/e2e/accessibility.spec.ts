@@ -366,3 +366,63 @@ test('every main screen reflows at 320 CSS pixels without page-level horizontal 
 
   expect(overflow, `screens scroll horizontally at 320px: ${JSON.stringify(overflow)}`).toEqual({})
 })
+
+test('the registration form is labelled, keyboard operable, and ties server errors to fields', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('/')
+  const signOut = page.getByRole('button', { name: 'Sign out' })
+  const emailField = page.getByLabel('Email')
+  await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
+  if (await signOut.isVisible()) {
+    await signOut.click()
+    await expect(emailField).toBeVisible()
+  }
+  await emailField.fill('kmt.release@example.test')
+  await page.getByLabel('Password', { exact: true }).fill('LocalDemo!2026')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Document registry', exact: true }).click()
+  const row = page.getByRole('table', { name: /Document control register/ }).getByRole('row').filter({ hasText: 'Sample — Legacy label procedure' }).first()
+  const toggle = row.locator('button[aria-controls^="document-detail-"]')
+  const detailId = await toggle.getAttribute('aria-controls')
+  await toggle.focus()
+  await page.keyboard.press('Enter')
+  const detail = page.locator(`#${detailId}`)
+  await expect(detail).toBeVisible()
+
+  const form = detail.locator('.registration-form')
+  await expect(form).toBeVisible()
+  // Every control has a programmatic label, and the required ones say so.
+  for (const label of ['Revision type', 'Date of Effectivity', 'Retention period (years)', 'Next Review Date', 'Revision label (only if the server asks)']) {
+    await expect(form.getByLabel(label)).toBeVisible()
+  }
+  for (const label of ['Revision type', 'Date of Effectivity', 'Retention period (years)', 'Next Review Date']) {
+    await expect(form.getByLabel(label)).toHaveAttribute('required', '')
+  }
+  expect(await audit(page, 'registration form')).toEqual([])
+
+  // Keyboard-only: choose the revision type, enter retention, and submit.
+  await form.getByLabel('Revision type').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await form.getByLabel('Retention period (years)').focus()
+  await page.keyboard.type('5')
+  const registerButton = form.getByRole('button', { name: 'Register and archive' })
+  await registerButton.focus()
+  await page.keyboard.press('Enter')
+
+  // The server's label error is announced on the field it belongs to.
+  const labelField = form.getByLabel('Revision label (only if the server asks)')
+  await expect(form.locator('#register-revision_label-error')).toContainText('explicitly')
+  await expect(labelField).toHaveAttribute('aria-invalid', 'true')
+  await expect(labelField).toHaveAttribute('aria-describedby', /register-revision_label-error/)
+  expect(await audit(page, 'registration form with server error')).toEqual([])
+
+  // Correcting the field and resubmitting by keyboard completes registration.
+  await labelField.focus()
+  await page.keyboard.type('1.1')
+  await registerButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toContainText('Registered Sample — Legacy label procedure.')
+})

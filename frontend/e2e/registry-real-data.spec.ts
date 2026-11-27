@@ -104,8 +104,8 @@ test('the register shows the fictional sample documents across lifecycle states'
   await expect(table).toContainText('Sample — Released procedure')
   // The row stamp reports the document state; the version state lives in the detail row.
   await expect(documentRow(page, 'Sample — Awaiting official code')).toContainText('Pending code')
-  await expect(documentRow(page, 'Sample — Draft procedure')).toContainText('Registered')
-  await expect(documentRow(page, 'Sample — Returned procedure')).toContainText('Registered')
+  await expect(documentRow(page, 'Sample — Draft procedure')).toContainText('Code assigned')
+  await expect(documentRow(page, 'Sample — Returned procedure')).toContainText('Code assigned')
   await expect(documentRow(page, 'Sample — Released procedure')).toContainText('Active')
 
   const released = await openDetails(page, 'Sample — Released procedure')
@@ -136,7 +136,7 @@ test('assigning an official code from the detail row registers the document', as
   await expect(page.getByRole('status')).toContainText('Official code assigned and added to the Master Code Register.')
   const row = documentRow(page, 'Sample — Awaiting official code')
   await expect(row).toContainText('DEMO-TRN-OPS-PROC-')
-  await expect(row.getByText('Registered', { exact: true })).toBeVisible()
+  await expect(row.getByText('Code assigned', { exact: true })).toBeVisible()
 
   const reloaded = await openDetails(page, 'Sample — Awaiting official code')
   await expect(reloaded).toContainText('No versions recorded yet.')
@@ -158,7 +158,8 @@ test('uploading a first draft from the detail row saves a version and updates th
   await expect(page.getByRole('status')).toContainText('Draft version and file hashes were saved in private storage.')
   const reloaded = await openDetails(page, 'Sample — Awaiting official code')
   await expect(reloaded).toContainText('1 recorded version')
-  await expect(reloaded).toContainText('Revision 1.0')
+  await expect(reloaded).toContainText('Pending registration')
+  await expect(reloaded).not.toContainText('Rev 1.0')
   await expect(reloaded).toContainText('fictional-browser-test.pdf')
   expect(problems).toEqual([])
 })
@@ -171,8 +172,8 @@ test('a version returned by the Division Head shows its reason to the owner', as
   await openRegistryAs(page, email, password)
   let detail = await openDetails(page, 'Sample — Returned procedure')
   await expect(detail.getByText('Returned for revision', { exact: true }).first()).toBeVisible()
-  await detail.getByRole('button', { name: 'submit', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded submit for revision')
+  await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('for Division: Review')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')
 
   // Step 2: the owning Division Head. The progress strip names the current step and
@@ -192,11 +193,12 @@ test('a version returned by the Division Head shows its reason to the owner', as
   // The owner sees the written reason and the step that returned the version.
   await openRegistryAs(page, email, password)
   detail = await openDetails(page, 'Sample — Returned procedure')
-  const returned = detail.locator('.return-reason')
-  await expect(returned.getByRole('heading', { name: 'Return to Owner' })).toBeVisible()
+  const returned = detail.locator('.return-history')
+  await expect(returned).toBeVisible()
+  await expect(returned).toContainText('Return to Owner')
   await expect(returned).toContainText(reason)
   await expect(returned).toContainText('Division: Review')
-  await expect(detail.getByRole('button', { name: 'submit', exact: true })).toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Submit for Division: Review', exact: true })).toBeVisible()
 
   expect(problems).toEqual([])
 })
@@ -213,7 +215,7 @@ test('issuing and exempting a distribution updates the released row', async ({ p
   await selectByText(issueForm.locator('select[name="targets"]'), /Sample Staff Recipient/)
   await issueForm.getByRole('button', { name: 'Issue exact-version distribution' }).click()
 
-  await expect(page.getByRole('status')).toContainText('Distributed revision')
+  await expect(page.getByRole('status')).toContainText('Distributed Rev 1.0')
   await expect(detail).toContainText('Distribution history')
   await expect(detail).toContainText('Sample Staff Recipient: Pending')
 
@@ -242,7 +244,6 @@ test('uploading a revision and saving the title-size setting keep the register c
   const detail = await openDetails(page, 'Sample — Released procedure')
   const uploadForm = detail.locator('details.version-upload').filter({ hasText: 'Upload revision' }).first()
   await uploadForm.locator('summary').click()
-  await uploadForm.getByLabel('Revision type').selectOption('minor')
   await uploadForm.getByLabel('Change summary').fill('Fictional browser test revision.')
   await uploadForm.getByLabel(/Files \(PDF/).setInputFiles(upload)
   await uploadForm.getByRole('button', { name: 'Save draft version' }).click()
@@ -250,8 +251,9 @@ test('uploading a revision and saving the title-size setting keep the register c
   await expect(page.getByRole('status')).toContainText('Draft version and file hashes were saved in private storage.')
   const reloaded = await openDetails(page, 'Sample — Released procedure')
   await expect(reloaded).toContainText('2 recorded versions')
-  await expect(reloaded).toContainText('Revision 1.1')
-  await expect(documentRow(page, 'Sample — Released procedure')).toContainText('Rev 1.1')
+  await expect(reloaded).toContainText('Pending registration')
+  // The published Rev stays with the released version until KMT registers a new one.
+  await expect(documentRow(page, 'Sample — Released procedure')).toContainText('Rev 1.0')
   expect(problems).toEqual([])
 })
 

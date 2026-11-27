@@ -58,14 +58,14 @@ test('My tasks lists the lifecycle action waiting for the process owner', async 
 
   const row = table.locator('tbody tr').filter({ hasText: 'Sample — Returned procedure' }).first()
   await expect(row).toBeVisible()
-  await expect(row.locator('.stamp').first()).toHaveText(/Registered/)
+  await expect(row.locator('.stamp').first()).toHaveText(/Code assigned/)
 
   const toggle = row.locator('button[aria-controls^="document-detail-"]')
   const detailId = await toggle.getAttribute('aria-controls')
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
     await toggle.click()
   }
-  await expect(page.locator(`#${detailId}`).getByRole('button', { name: 'submit', exact: true })).toBeVisible()
+  await expect(page.locator(`#${detailId}`).getByRole('button', { name: 'Submit for Division: Review' })).toBeVisible()
 
   expect(problems).toEqual([])
 })

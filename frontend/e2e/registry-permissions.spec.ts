@@ -114,7 +114,7 @@ test('the owning Process Owner can replace a returned version and a non-owner ca
   await replaceForm.locator('summary').click()
   await replaceForm.locator('input[type="file"]').setInputFiles(upload)
   await replaceForm.getByRole('button', { name: 'Replace current file set' }).click()
-  await expect(page.getByRole('status')).toContainText('Replacement files saved for revision 1.0')
+  await expect(page.getByRole('status')).toContainText('Replacement files saved for Pending registration')
   await expect(page.getByRole('alert')).toHaveCount(0)
 
   // Non-owner: a KMT account can see the register but has no Process Owner scope.

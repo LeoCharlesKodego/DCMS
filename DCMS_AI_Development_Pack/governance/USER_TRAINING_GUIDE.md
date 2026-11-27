@@ -17,23 +17,33 @@
 2. Follow the fixed five-step chain: **Owner: Creation / Revision → Division:
    Review → KMT: Format Review → MCC: Approval → KMT: Registration and
    Archiving**. Do not treat a submitted file as approved.
-3. Register and archive (release) only when MCC: Approval and the effective-date
-   confirmation are complete.
-4. Distribute the exact released version to the intended targets and set acknowledgment requirements.
-5. Review recipient status; any acknowledgment exemption applies to one person and requires a reason.
-6. Import source files into a migration batch, preserve source metadata, inspect duplicate candidates, and record verification evidence.
-7. Register verified migration items only as unreleased drafts; never invent approval dates, approvers, owners, or revision labels.
-8. Maintain external references and operational-record metadata only within approved procedures.
-9. Review reports and audit history; do not edit audit evidence.
+3. Register and archive (release) only when MCC: Approval is complete; at
+   registration assign the Rev/version code, effective date, retention period,
+   next review date, and supersession remark. A version shows "Pending
+   registration" with no Rev until this step.
+4. If a forward step reports that no active account holds the required
+   permission, an administrator must assign that role before the document can move on.
+5. Distribute the exact released version to the intended targets and set acknowledgment requirements.
+6. Review recipient status; any acknowledgment exemption applies to one person and requires a reason.
+7. Import source files into a migration batch, preserve source metadata, inspect duplicate candidates, and record verification evidence.
+8. Register verified migration items only as unreleased drafts; never invent approval dates, approvers, owners, or revision labels.
+9. Maintain external references and operational-record metadata only within approved procedures.
+10. Review reports and audit history; do not edit audit evidence.
 
 ## Process Owners and unit document owners
 
 1. Request a document record and provide accurate title, type, owner, and unit information.
 2. Upload a draft as a new version and record the change summary for revisions.
-3. Read the reason when a document is returned to you, correct the file, and
-   resubmit it; the next pass starts again at Division: Review.
-4. After approval, propose an effective date where the workflow calls for it; KMT confirmation and release remain separate.
-5. Check that a distribution identifies the intended released version. Acknowledgment confirms receipt, not training or competency.
+3. Read the reason, actor, time, and step in the return history when a document
+   is returned to you, correct the file, and resubmit it; the next pass starts
+   again at Division: Review.
+4. Check the "Effective from" date and the read-only Document Control Register
+   row on a registered version; the register keeps the effective date, retention,
+   next review, and registered-by KMT evidence.
+5. After approval, KMT confirms and registers the effective date; release and
+   approval remain separate records.
+6. Check that a distribution identifies the intended released version. Acknowledgment confirms receipt, not training or competency.
+
 
 ## QMR, committee, and reviewers
 

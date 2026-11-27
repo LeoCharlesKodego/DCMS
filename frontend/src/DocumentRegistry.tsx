@@ -457,7 +457,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
                   <td>{document.title}<small>{document.document_type ?? 'Type not recorded'}{document.category ? ` · ${document.category}` : ''}</small></td>
                   <td>{document.owner ?? 'Owner not recorded'}<small>{document.owning_unit ?? 'No owning unit recorded'}</small></td>
                   <td><span className={`stamp stamp-${statusTone(document.status)}`}>{readableStatus(document.status)}</span></td>
-                  <td className="is-date">{effectiveFromText(document) ?? '—'}</td>
+                  <td className={`is-date${document.is_effective_from_future && document.effective_from ? ' is-effective' : ''}`}>{document.is_effective_from_future && document.effective_from ? <><small className="effective-from-label">Effective from</small> {document.effective_from}</> : (effectiveFromText(document) ?? '—')}</td>
                   <td className="registry-row-actions"><button className="button button-secondary" type="button" aria-expanded={open} aria-controls={`document-detail-${document.id}`} onClick={() => setExpandedId(open ? null : document.id)}>{open ? 'Hide details' : 'Details'}</button></td>
                 </tr>
                 {open && <tr className="registry-detail-row"><td colSpan={6} id={`document-detail-${document.id}`}>{renderDetails(document)}</td></tr>}
@@ -536,15 +536,15 @@ function RegistrationForm({
         supersession_remark_date: remark === '' ? '' : remarkDate,
       })
     }}>
-      {isRevision && <label>Revision type<select value={revisionKind} onChange={(event) => setRevisionKind(event.target.value)} required aria-invalid={fieldErrors.revision_kind ? true : undefined}>
+      {isRevision && <label>Revision type<select value={revisionKind} onChange={(event) => setRevisionKind(event.target.value)} required aria-invalid={fieldErrors.revision_kind ? true : undefined} aria-describedby={fieldErrors.revision_kind ? 'register-revision_kind-error' : undefined}>
         <option value="" disabled>Select revision type</option>
         <option value="minor">Minor (+0.1)</option>
         <option value="major">Major (next .0)</option>
       </select>{fieldError(fieldErrors, 'revision_kind')}</label>}
-      <label>Date of Effectivity<input type="date" value={effective} onChange={(event) => changeEffective(event.target.value)} required aria-invalid={fieldErrors.effective_date ? true : undefined} />{fieldError(fieldErrors, 'effective_date')}</label>
-      <label>Retention period (years)<input type="number" min="0" max="65535" inputMode="numeric" value={retention} onChange={(event) => setRetention(event.target.value)} required aria-invalid={fieldErrors.retention_years ? true : undefined} />{fieldError(fieldErrors, 'retention_years')}</label>
-      <label>Next Review Date<input type="date" value={nextReview} onChange={(event) => { setNextReview(event.target.value); setNextReviewTouched(true) }} required aria-invalid={fieldErrors.next_review_date ? true : undefined} />{fieldError(fieldErrors, 'next_review_date')}</label>
-      <label>Revision label (only if the server asks)<input value={revisionLabel} onChange={(event) => setRevisionLabel(event.target.value)} placeholder="Example 1.1" autoComplete="off" aria-describedby={`register-${version.id}-label-help`} aria-invalid={fieldErrors.revision_label ? true : undefined} />{fieldError(fieldErrors, 'revision_label')}<small className="form-hint" id={`register-${version.id}-label-help`}>Required only when the previous released label cannot be parsed; the server never guesses it.</small></label>
+      <label>Date of Effectivity<input type="date" value={effective} onChange={(event) => changeEffective(event.target.value)} required aria-invalid={fieldErrors.effective_date ? true : undefined} aria-describedby={fieldErrors.effective_date ? 'register-effective_date-error' : undefined} />{fieldError(fieldErrors, 'effective_date')}</label>
+      <label>Retention period (years)<input type="number" min="0" max="65535" inputMode="numeric" value={retention} onChange={(event) => setRetention(event.target.value)} required aria-invalid={fieldErrors.retention_years ? true : undefined} aria-describedby={fieldErrors.retention_years ? 'register-retention_years-error' : undefined} />{fieldError(fieldErrors, 'retention_years')}</label>
+      <label>Next Review Date<input type="date" value={nextReview} onChange={(event) => { setNextReview(event.target.value); setNextReviewTouched(true) }} required aria-invalid={fieldErrors.next_review_date ? true : undefined} aria-describedby={fieldErrors.next_review_date ? 'register-next_review_date-error' : undefined} />{fieldError(fieldErrors, 'next_review_date')}</label>
+      <label>Revision label (only if the server asks)<input value={revisionLabel} onChange={(event) => setRevisionLabel(event.target.value)} placeholder="Example 1.1" autoComplete="off" aria-describedby={fieldErrors.revision_label ? `register-${version.id}-label-help register-revision_label-error` : `register-${version.id}-label-help`} aria-invalid={fieldErrors.revision_label ? true : undefined} />{fieldError(fieldErrors, 'revision_label')}<small className="form-hint" id={`register-${version.id}-label-help`}>Required only when the previous released label cannot be parsed; the server never guesses it.</small></label>
       <label>Superseded remark (optional)<select value={remark} onChange={(event) => setRemark(event.target.value)}>
         <option value="">No remark</option>
         <option value="SF">SF — Superseded-Reference</option>

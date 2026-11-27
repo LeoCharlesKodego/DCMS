@@ -89,7 +89,9 @@ class DevAccount extends Command
         }
 
         if ($this->option('with-notifications')) {
-            DB::table('user_notifications')->where('user_id', $user->id)->where('event_type', 'local.dev_sample')->delete();
+            // Reset the whole inbox so the local demo and the notification E2E test start
+            // from the same read/unread pair however many workflow events ran before.
+            DB::table('user_notifications')->where('user_id', $user->id)->delete();
             DB::table('user_notifications')->insert([
                 [
                     'user_id' => $user->id,

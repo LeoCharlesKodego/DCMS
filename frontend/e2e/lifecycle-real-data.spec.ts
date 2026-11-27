@@ -2,13 +2,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { localCredentials, seedSampleDocuments } from './support/credentials'
 import { watchConsole } from './support/session'
 
-// Real-data coverage for the flows agreed after the forms pass: adding a register
-// entry, acknowledging a distributed version, and driving one document through the
-// configured ONP workflow to controlled release. Every request goes to the running
-// Laravel API against the fictional local sample data; nothing is mocked.
-//
-// The sample accounts are created by Database\Seeders\LocalPhase8DemoSeeder with a
-// shared fictional password. They never exist outside a local SQLite database.
+// Real-data coverage for the fixed five-step workflow: adding a register entry,
+// acknowledging a distributed version, a full pass to step-5 registration, and
+// the explicit-label validation when the prior source label cannot be parsed.
+// Every request goes to the running Laravel API against fictional sample data.
 
 const SAMPLE_PASSWORD = 'LocalDemo!2026'
 const OWNER = 'process.owner@example.test'
@@ -17,6 +14,24 @@ const DIVISION_HEAD = 'division.head@example.test'
 const MCC = 'mcc@example.test'
 const KMT_RELEASE = 'kmt.release@example.test'
 const STAFF = 'staff.recipient@example.test'
+
+function localDate(offsetDays = 0) {
+  const date = new Date()
+  date.setDate(date.getDate() + offsetDays)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function addYears(value: string, years: number) {
+  const date = new Date(`${value}T00:00:00`)
+  date.setFullYear(date.getFullYear() + years)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${date.getFullYear()}-${month}-${day}`
+}
 
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
@@ -114,8 +129,7 @@ test('Add to register creates a pending-code row and reports a blank title on th
   await expect(page.getByRole('status')).toContainText('Document request added to the register, awaiting code assignment.')
   const row = documentRow(page, title)
   await expect(row).toBeVisible()
-  await expect(row.getByText('Pending code', { exact: true })).toBeVisible()
-  await expect(row).toContainText('Awaiting code')
+  await expect(row.getByText('Awaiting code', { exact: true })).toBeVisible()
 
   expect(problems).toEqual([])
 })
@@ -139,19 +153,21 @@ test('a distributed version can be acknowledged from the receipt inbox', async (
   expect(problems).toEqual([])
 })
 
-test('a draft is submitted, reviewed, verified, approved, dated, and released', async ({ page }) => {
-  test.setTimeout(240_000)
+test('a draft is approved and registered with a Rev, dates, and a Document Control Register row', async ({ page }) => {
+  test.setTimeout(300_000)
   const problems = watchConsole(page, { ignoreStatuses: [422] })
   const { email: localEmail, password: localPassword } = localCredentials()
 
   // The disposable local account is KMT plus a Process Owner scope for the sample
-  // unit, so it submits the draft and later proposes the effective date.
+  // unit, so it submits the draft at step 1.
   await signInAs(page, localEmail, localPassword)
   await openRegistry(page)
   let detail = await openDetails(page, 'Sample — Draft procedure')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Draft')
-  await detail.getByRole('button', { name: 'submit', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded submit for revision')
+  // Before step 5 the version has no Rev at all.
+  await expect(detail.getByText('Pending registration', { exact: true }).first()).toBeVisible()
+  await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Submitted Sample — Draft procedure for Division: Review.')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')
 
   // Step 2, the owning Division Head. An empty correction reason is reported on the
@@ -172,8 +188,7 @@ test('a draft is submitted, reviewed, verified, approved, dated, and released', 
   await expect(page.getByRole('status')).toContainText('Recorded Forward to KMT')
   await expect(detail.locator('.version-head .stamp')).toHaveText('In review')
 
-  // Step 3: KMT: Format Review. The sample file carries findings KMT must resolve
-  // with a recorded reason.
+  // Step 3: KMT: Format Review.
   await signInAs(page, KMT)
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Draft procedure')
@@ -190,39 +205,75 @@ test('a draft is submitted, reviewed, verified, approved, dated, and released', 
   detail = await openDetails(page, 'Sample — Draft procedure')
   await expect(detail.getByRole('region', { name: /Approval workflow progress/ }).first().locator('li[aria-current="step"]')).toContainText('MCC: Approval')
   const approvalForm = workflowTask(detail, 'Approved')
-  // Returned and Rejected are separate decisions, each requiring a reason.
-  await expect(approvalForm.getByRole('button')).toHaveCount(3)
   await expect(approvalForm.getByRole('button', { name: 'Returned', exact: true })).toBeVisible()
   await expect(approvalForm.getByRole('button', { name: 'Rejected', exact: true })).toBeVisible()
   await approvalForm.getByRole('button', { name: 'Approved', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Recorded Approved')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Approved')
 
-  // Step 5: the Process Owner proposes the effective date.
-  await signInAs(page, localEmail, localPassword)
-  await openRegistry(page)
-  detail = await openDetails(page, 'Sample — Draft procedure')
-  const propose = detail.locator('form').filter({ has: page.getByRole('button', { name: 'propose effective date' }) }).first()
-  await propose.locator('input[name="effective_date"]').fill(new Date().toISOString().slice(0, 10))
-  await propose.getByRole('button', { name: 'propose effective date' }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded propose effective date')
-
-  // KMT confirms the proposed date and then releases the exact version.
+  // Step 5: KMT registration. The form defaults Date of Effectivity to today and
+  // Next Review Date to three years later; both remain editable.
   await signInAs(page, KMT_RELEASE)
   await openRegistry(page)
+  const pendingRow = documentRow(page, 'Sample — Draft procedure')
+  await expect(pendingRow).toContainText('Pending registration')
   detail = await openDetails(page, 'Sample — Draft procedure')
-  const confirm = detail.locator('form').filter({ has: page.getByRole('button', { name: 'confirm effective date' }) }).first()
-  await confirm.getByRole('button', { name: 'confirm effective date' }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded confirm effective date')
-  const release = detail.locator('form').filter({ has: page.getByRole('button', { name: 'release', exact: true }) }).first()
-  await expect(release).toBeVisible()
-  await release.getByRole('button', { name: 'release', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded release for revision 1.0')
+  await expect(detail.getByRole('heading', { name: 'Register and archive this version' })).toBeVisible()
+  const registerForm = detail.locator('.registration-form')
+  await expect(registerForm.getByLabel('Revision type')).toHaveCount(0)
+  await expect(registerForm.getByLabel('Date of Effectivity')).toHaveValue(localDate())
+  await expect(registerForm.getByLabel('Next Review Date')).toHaveValue(addYears(localDate(), 3))
 
-  await expect(documentRow(page, 'Sample — Draft procedure').getByText('Active', { exact: true })).toBeVisible()
-  const reloaded = await openDetails(page, 'Sample — Draft procedure')
-  await expect(reloaded.locator('.version-head .stamp')).toHaveText('Released')
-  await expect(page.locator('.audit-timeline')).toContainText('version released')
+  const future = localDate(30)
+  await registerForm.getByLabel('Date of Effectivity').fill(future)
+  await expect(registerForm.getByLabel('Next Review Date')).toHaveValue(addYears(future, 3))
+  await registerForm.getByLabel('Retention period (years)').fill('7')
+  await registerForm.getByRole('button', { name: 'Register and archive' }).click()
+  await expect(page.getByRole('status')).toContainText('Registered Sample — Draft procedure.')
 
+  // The released version now carries its Rev and registration identity.
+  detail = await openDetails(page, 'Sample — Draft procedure')
+  await expect(detail.locator('.version-head strong')).toHaveText('Rev 1.0')
+  await expect(detail).toContainText(`Effective from ${future}`)
+  await expect(detail).toContainText(`Next review ${addYears(future, 3)}`)
+  await expect(detail.getByRole('heading', { name: 'Document Control Register' })).toBeVisible()
+  const controlRegister = detail.locator('.document-control-register')
+  await expect(controlRegister).toContainText('Rev 1.0')
+  await expect(controlRegister).toContainText('Date Registered')
+  await expect(controlRegister).toContainText('7 year(s)')
+  await expect(controlRegister).toContainText(addYears(future, 3))
+  await expect(controlRegister).toContainText('Sample KMT Release Officer')
+  await expect(documentRow(page, 'Sample — Draft procedure')).toContainText(`Effective from ${future}`)
+  await expect(documentRow(page, 'Sample — Draft procedure')).toContainText('Rev 1.0')
+
+  expect(problems).toEqual([])
+})
+
+test('an unparseable prior label asks KMT for an explicit revision label', async ({ page }) => {
+  test.setTimeout(180_000)
+  const problems = watchConsole(page, { ignoreStatuses: [422] })
+  await signInAs(page, KMT_RELEASE)
+  await openRegistry(page)
+  const detail = await openDetails(page, 'Sample — Legacy label procedure')
+
+  const form = detail.locator('.registration-form')
+  await expect(form).toBeVisible()
+  await form.getByLabel('Revision type').selectOption('minor')
+  await form.getByLabel('Retention period (years)').fill('5')
+  await form.getByRole('button', { name: 'Register and archive' }).click()
+
+  // The server refuses to guess: the field asks for an explicit Major.Minor label.
+  const labelField = form.getByLabel('Revision label (only if the server asks)')
+  await expect(form.locator('#register-revision_label-error')).toContainText('must enter the new revision label explicitly')
+  await expect(labelField).toHaveAttribute('aria-invalid', 'true')
+  await expect(labelField).toHaveAttribute('aria-describedby', /register-revision_label-error/)
+
+  await labelField.fill('1.1')
+  await form.getByRole('button', { name: 'Register and archive' }).click()
+  await expect(page.getByRole('status')).toContainText('Registered Sample — Legacy label procedure.')
+
+  const reloaded = await openDetails(page, 'Sample — Legacy label procedure')
+  await expect(reloaded.locator('.version-head strong').filter({ hasText: 'Rev 1.1' })).toHaveText('Rev 1.1')
+  await expect(reloaded.locator('.document-control-register')).toContainText('Rev 1.1')
   expect(problems).toEqual([])
 })

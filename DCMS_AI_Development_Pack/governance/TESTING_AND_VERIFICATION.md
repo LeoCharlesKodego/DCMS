@@ -43,6 +43,13 @@ A feature is not complete because code was written or a page renders. Completion
 - Releasing a newer version marks the prior release superseded.
 - No workflow template, per-type route, parallel review, delegation, or quorum is
   available.
+- Registration: the Rev/version code, effective date, retention, next review date,
+  and supersession remark are recorded only at step 5; a version shows "Pending
+  registration" with no Rev before that. A forward step with no eligible active
+  account records a warning and an audit event instead of notifying anyone.
+- Returns: every return from Division: Review, KMT: Format Review, or MCC:
+  Approval requires a reason; the owner sees the full return history; resubmission
+  restarts at Division: Review.
 
 ### Migration
 - Bulk import.

@@ -447,10 +447,10 @@ h1 em { color: var(--seal); font-weight: 500; }
 .registry-table-wrap { max-inline-size: 100%; max-block-size: min(72vh, 47.5rem); overflow: auto; scrollbar-gutter: stable; border: var(--hairline) solid var(--rule); border-radius: var(--radius-md); background: var(--surface); }
 .registry-table { width: 100%; min-inline-size: 40rem; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: start; }
 .registry-table .col-code { width: 16%; }
-.registry-table .col-title { width: 31%; }
-.registry-table .col-owner { width: 19%; }
+.registry-table .col-title { width: 26%; }
+.registry-table .col-owner { width: 18%; }
 .registry-table .col-status { width: 13%; }
-.registry-table .col-date { width: 11%; }
+.registry-table .col-date { width: 16%; }
 .registry-table .col-actions { width: 10%; }
 .registry-table caption { caption-side: top; padding: var(--space-3) var(--space-4); border-bottom: var(--hairline) solid var(--rule); background: var(--surface); text-align: start; }
 .registry-table caption strong { display: block; color: var(--ink); font-size: var(--text-sm); }
@@ -462,6 +462,8 @@ h1 em { color: var(--seal); font-weight: 500; }
 .registry-table td { color: var(--ink); font-size: var(--text-sm); }
 .registry-table td small, .registry-table tbody th small { display: block; margin-top: var(--space-1); color: var(--ink-muted); font-size: var(--text-xs); font-weight: 400; }
 .registry-table .is-date { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.registry-table .is-date.is-effective { white-space: normal; }
+.registry-table .is-date.is-effective .effective-from-label { display: block; color: var(--ink-muted); font-size: var(--text-xs); font-weight: 400; }
 .registry-table .is-numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .registry-code strong { display: block; font-variant-numeric: tabular-nums; }
 .registry-row-actions { text-align: end; white-space: nowrap; }
@@ -539,6 +541,7 @@ h1 em { color: var(--seal); font-weight: 500; }
 .version-card > span { color: var(--ink-muted); font-size: var(--text-xs); text-transform: capitalize; }
 .version-card .lifecycle-note { color: var(--pending); font-size: var(--text-xs); }
 .version-card p { margin: 0; color: var(--ink-muted); white-space: pre-wrap; }
+.version-card p.field-error { color: var(--danger); font-weight: 600; }
 .version-card a { overflow-wrap: anywhere; color: var(--seal); font-size: var(--text-xs); }
 .version-card a small { display: block; color: var(--ink-muted); }
 .version-upload form { display: grid; gap: var(--space-2); min-width: 16.25rem; padding-top: var(--space-2); }

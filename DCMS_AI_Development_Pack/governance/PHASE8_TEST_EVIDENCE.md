@@ -25,7 +25,7 @@
 - **Initial environment attempts:** System PHP 8.2.12 could not boot because installed dependencies require PHP 8.4.1 or newer. PHP 8.5.12 initially ran but its child PHPUnit process lacked `pdo_sqlite`, resulting in **20 errors / 2 passes** and no meaningful feature-test execution. After pointing `PHPRC` to the workspace-local configuration with SQLite extensions enabled, the full suite passed as above. The `--no-interaction` option was also rejected by PHPUnit 12 and was omitted on rerun.
 - **Frontend build:** `npm.cmd run build` passed (TypeScript and Vite production build).
 - **Frontend lint:** `npm.cmd run lint` exited 0 with 10 warnings (React state updates inside effects and one missing `refreshBatches` effect dependency); no lint errors.
-- **Localhost smoke:** Vite UI returned HTTP 200 at `http://127.0.0.1:5173`; API `/api/health` returned `{"status":"ok"}`; login succeeded for all six fictional accounts (Process Owner, KMT, Division Head, MCC, RMIC, QMR).
+- **Localhost smoke:** Vite UI returned HTTP 200 at `http://127.0.0.1:5173`; API `/api/health` returned `{\"status\":\"ok\"}`; login succeeded for all six fictional accounts (Process Owner, KMT, Division Head, MCC, RMIC, QMR).
 - **Sample file check:** PHP Fileinfo identified the synthetic `.pdf` as `application/pdf` and the synthetic `.docx` as `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, matching the upload validator's accepted types.
 - **Local interactive demo:** All 16 migrations were applied only to `backend/database/local-phase8-demo.sqlite`; the migration-created institution was replaced in this disposable database with `Sample Training Facility`. `LocalPhase8DemoSeeder` added fictional users, scope, code components, a clearly labeled local procedure workflow, and fictional roles/permissions. Fake upload samples are in `backend/local-demo/samples/`; future uploaded demo files are stored under `backend/storage/app/private`. No patient data or supplied ONP source files were used. D-007/D-013 remain open; this local demo does not configure a backup job or production target.
 
@@ -47,3 +47,13 @@ On 2026-11-16, the Project Owner accepted the Phase 8 evidence recorded at that 
 ## Next evidence required
 
 Use `LOCALHOST_PHASE8_TEST_GUIDE.md` for the fictional localhost manual run and record actual tester/environment/results. ONP UAT, institutional approval, production database behavior, D-007/D-013, and production backup/restore evidence remain untested and open.
+
+## Stage 5b verification (2026-11-27)
+
+- **Environment:** Workspace; local PHP 8.5.12; PHPUnit (in-memory SQLite); Playwright Chromium against the local dev SQLite database seeded by `backend/scripts/dev-local.sh` and `DevSampleDocuments`.
+- **PHPUnit:** `cd backend && PHPRC=... php artisan test` → **76 passed, 536 assertions, 0 failures.**
+- **Frontend build:** `cd frontend && npm run build` (`tsc -b && vite build`) → passed.
+- **E2E (Chromium):** `npm run test:e2e -- --project=chromium` → **52 passed, 0 failed** (accessibility, auth, drawer, lifecycle-real-data, navigation, notifications, overview, registry, registry-permissions, registry-real-data, reports-external-migration, returns-real-data, shell, tasks-records, workflow-screens). `returns-real-data.spec.ts` (3 tests) and `accessibility.spec.ts` (9 tests) passed on their own runs.
+- **Walkthrough screenshots:** `frontend/e2e/walkthrough-5b.spec.ts` (5 tests) captured `frontend/e2e/screenshots/walkthrough/01-pending-registration.png` through `07-notification-panel.png` (registration form with the server validation error, owner return history, "Pending registration", "Effective from", no-recipient warning, notification panel, read-only Document Control Register row). Screenshots are gitignored evidence artifacts.
+- **UI defects found and fixed in 5b:** registration field errors were rendered in muted ink because `.version-card p` overrode `.field-error` (fixed by scoping `.version-card p.field-error` to `--danger`); the register's "Effective from …" date was clipped behind the row-actions button at 1280px (fixed by wrapping the label onto its own line and widening `.col-date` to 16%).
+- **Remaining open items:** UAT sign-off, MySQL concurrency/performance, production TLS/network, backup/restore, D-007/D-011/D-013/D-022, and migration of real data are not covered by these checks.

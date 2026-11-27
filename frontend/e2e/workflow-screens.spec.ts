@@ -90,8 +90,8 @@ test('the Division Head reviews step 2 and gets the next pass after resubmission
     await page.keyboard.press('Enter')
   }
   const detail = page.locator(`#${detailId}`)
-  await detail.getByRole('button', { name: 'submit', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded submit for revision 1.0')
+  await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('for Division: Review')
 
   // The Division Head owns step 2 of the fixed chain.
   await signInAs(page, DIVISION_HEAD)
@@ -112,7 +112,7 @@ test('the Division Head reviews step 2 and gets the next pass after resubmission
 
   const firstRow = reviewRow(page, 'Sample — Draft procedure').first()
   await expect(firstRow).toBeVisible()
-  await expect(firstRow.locator('.stamp').first()).toHaveText(/Registered/)
+  await expect(firstRow.locator('.stamp').first()).toHaveText(/Code assigned/)
   await expect(page.getByText('No workflow decisions are waiting for your role.')).toHaveCount(0)
 
   // The five-step progress puts the current step (2, Division Head review) first.
@@ -143,8 +143,8 @@ test('the Division Head reviews step 2 and gets the next pass after resubmission
     await resubmitToggle.focus()
     await page.keyboard.press('Enter')
   }
-  await page.locator(`#${resubmitDetailId}`).getByRole('button', { name: 'submit', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Recorded submit for revision 1.0')
+  await page.locator(`#${resubmitDetailId}`).getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('for Division: Review')
 
   // The same Division Head reviews pass 2 instead of a silent stall.
   await signInAs(page, DIVISION_HEAD)
