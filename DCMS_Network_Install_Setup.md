@@ -42,6 +42,7 @@ Instruction to the agent: treat everything below as decided. Do not change it wi
    - DCMS creates a `DCMS-Data` folder inside the chosen location, with `database`, `documents` and `backups` created automatically inside it. Show the final path.
    - Documents and backups have no Browse button in setup.
 4. **First admin account** and institution name.
+   - Note (amended by D-075): the installer and Host Setup Config ask nothing about the administrator or the institution name. IT signs in as `dcms.admin` with the forced password change at first sign-in, and the institution name is set only in the application's First-time institution setup screen, which is the single source.
 5. **Make it permanent**
    - Create a firewall rule for the chosen port, private network only, on the Host only.
    - Auto-start the services with Windows.
@@ -50,6 +51,7 @@ Instruction to the agent: treat everything below as decided. Do not change it wi
    - Run a self-test.
    - Show the address and port clients must use, with a copy button.
    - Show a short **"Give this to IT"** summary: address, port, and what must be reachable.
+   - Note (amended by D-076): the summary states in plain words "The Host PC must stay on and must not sleep", and recommends a UPS and regular backups.
    - Show a note: "Backups are on the same drive as the database. Set another backup location in Admin Settings."
 7. The Host PC's own user opens DCMS through the same DCMS window app.
 
@@ -57,6 +59,7 @@ Instruction to the agent: treat everything below as decided. Do not change it wi
 
 1. Enter the **host address and port** (manual entry only for the first version).
 2. **Test connection**: check that the host is reachable, that DCMS answers, and that the versions are compatible. Explain any failure in plain words (for example: the PC is not on the same network as the host).
+   - Note (amended by D-076): when the Host cannot be reached, show a clear plain-words message that the Host PC may be switched off or asleep, separate from a wrong-address or version-mismatch failure.
 3. Save, create the shortcut, and open DCMS.
 4. The client remembers **one DCMS host**. Changing it needs an admin, and the new address is tested before the old one is replaced.
 5. The client holds no data.

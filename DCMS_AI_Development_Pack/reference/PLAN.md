@@ -190,6 +190,43 @@ Do not start until Phase 4C is verified and approved.
 - [ ] 4D.2 Stamp and handover records: Blue/Purple/Red stamps, master-copy cabinet
   location, and the DRRF "returned document received by" handover (D-045).
 
+## Document preview and in-system editing (decisions D-055 to D-067)
+
+Source: `governance/OPEN_DECISIONS.md` D-055 to D-067; `preview-prompt/Preview_Edit_Prompt_1_Record_Decisions.md`.
+
+- **A. Permissions, status guards, no-download, audit and snapshots** (build now, Prompt 2)
+  - [ ] A.1 Implement the permission policy (`canView`, `canEdit`, `canComment`, `canReturn`) mapping existing statuses onto Drafting / Returned / In review / Registered; report the mapping.
+  - [ ] A.2 Remove or disable every download/export route, button, and link; serve the file for preview only, inline, through an authorized route; keep storage on private disk.
+  - [ ] A.3 Implement the save-edit service seam (protected endpoint): `canEdit` check, store new file, keep original upload untouched, write snapshot (document, user, time, checksum, file path), re-run automatic format/code/duplicate checks, no version change, audit event.
+  - [ ] A.4 Write audit events for view, edit (save), comment, and return, reusing the existing audit log.
+  - [ ] A.5 Show "Uncontrolled, not for official use" in preview for every document not yet registered; remove it once registered.
+  - [ ] A.6 Rename Division Head to Reviewer in UI labels, messages, and docs; report DB role-key and code-identifier migration risk before migrating.
+- **B. PDF preview** (Prompt 2)
+  - [ ] B.1 Add a preview screen that shows PDFs inside DCMS, with the uncontrolled mark and role-aware actions (comment and return for Reviewer, KMT, and MCC; no edit control except for the Owner while editable). For DOCX, show a clear "preview not available yet" state. No conversion tooling.
+- **C. DOCX preview and in-browser editing** (OPEN — host/tooling decision not made)
+  - [ ] C.1 The editor is an optional module chosen at installation, via the editor-provider setting with the values `none`, `onlyoffice`, and `zetaoffice` (D-070). Only `none` is implemented now. D-067 (which editor) stays OPEN.
+    - REVIEWER, KMT, AND MCC ARE VIEW-ONLY IN THE EDITOR. Do not use comment-only mode: comments made in the editor are stored inside the document file, which would change it. Their comments and returns stay in DCMS.
+    - BIND EACH EDITOR SESSION TO THE OWNER who opened it. The save callback must reject a save from any other user, and must reject a save for a version whose status or owner no longer allows editing.
+    - The Submit action must close the editor and force a save first, wait for the final save to arrive, and only then submit, so unsaved edits are never lost.
+    - Create a snapshot only on editor close and on a manual save, not on every force-save or autosave.
+    - ONLYOFFICE's Windows installer officially requires Windows Server 2016 or higher and is not supported on Windows 10/11.
+    - All editor providers must save through the existing save-edit service (permissions, snapshot, re-run checks, audit); the editor-provider setting does not change these corrections.
+  - [ ] C.2 Integrate the chosen editor with the save-edit service so permissions, snapshots, re-checks, and audit stay in DCMS; disable download/print/export in the editor; use a short-lived signed document-fetch URL and verify the callback JWT.
+  - [ ] C.3 Keep the existing "DOCX/XLSX return 415 Preview not available yet" state until the editor is live. XLSX is covered by the editor; if the editor option is not chosen, use LibreOffice conversion for read-only preview.
+  - [ ] C.4 Test: Owner edit only in Drafting/Returned; Reviewer/KMT/MCC view-only; callback rejects the wrong user, status, or owner; Submit forces the final save; snapshots only on close and manual save; formatting fidelity; offline operation; memory use.
+- **D. Controlled print** (blocked, open item D-066)
+  - [ ] D.1 Decide and build controlled print of stamped Authorized Copies after registration (blue/purple/red stamps digital or paper).
+- **E. LibreOffice DOCX/XLSX preview module** (build next)
+  - [ ] E.1 Convert DOCX and XLSX to read-only PDF with LibreOffice on the Windows Host, fully offline (D-072). Conversion is on demand into a temporary location, never into record storage; delete the converted PDF immediately after serving, and run a cleanup job for leftover temp files.
+  - [ ] E.2 The converted PDF is never a record. The uploaded source file, its SHA-256, and the audit trail are never touched. The "Uncontrolled, not for official use" mark applies until registration.
+  - [ ] E.3 Show the fonts detected in the DOCX next to the document (D-073). The automatic format check reads font family and size from the DOCX itself, never from the preview. A missing Host font affects the preview only; LibreOffice and Word layout differences make the preview a good view, not a pixel-exact copy.
+  - [ ] E.4 If LibreOffice is not installed or conversion fails, fall back to the existing "Preview not available yet" response.
+  - [ ] E.5 Run conversions one at a time, with a timeout, macros off, a limited Windows account, and a cleaned temp folder.
+- **F. Download fallback when no editor is installed** (build next)
+  - [ ] F.1 When the editor provider is `none`, allow the Process Owner to download only while the document is Drafting or Returned (D-071). Show an "uncontrolled copy" notice, write the download to the audit log, and do not modify the file. The Owner re-uploads through the save-edit service; the file is official only when it is uploaded back into DCMS. Nobody else can download.
+  - [ ] F.2 When an editor provider is active, no downloads at all, as already decided (D-056).
+  - [ ] F.3 The Owner's edit-and-upload loop after each return (from Reviewer, KMT, or MCC) is the fallback flow.
+
 ## Phase 5: Distribution (LOCKED until Phase 4 approved)
 Scope: distribution targets, exact-version distribution, acknowledgment tracking,
 training evidence where approved.
@@ -274,14 +311,21 @@ Test evidence format: `DCMS_AI_Development_Pack/governance/TESTING_AND_VERIFICAT
 ## Phase 8.9: Network installation and Host/Client setup (locked by owner 2026-11-26)
 Source: `DCMS_Network_Install_Setup.md`; decisions D-034 to D-039. Do not change the
 locked behavior without owner approval. Tasks below are not started unless noted.
-- [ ] 8.9.1 Build the Windows installer with one Host/Client choice. Host bundles PHP, MySQL, and the web server, registers the server components as a Windows service, and installs the DCMS window app. Client installs only the window app. The role is fixed at install; changing it reruns the installer. Program files and data stay separate, and update/uninstall never deletes data.
+Tooling is tracked in D-040 (Partially decided 2026-12-07, not approved), D-075
+(no admin or institution-name question in the installer), D-076 (Host stays on,
+UPS/backup advice, Client unreachable message), and D-077 (Host Setup helper tool,
+Open). The specific tool picks in D-040 items 1-3 stay Proposed.
+- [ ] 8.9.1 Build the Windows installer with one Host/Client choice. Host bundles PHP 8.5.x, MySQL, and the web server, registers the server components as a Windows service, and installs the DCMS window app. Client installs only the window app. The role is fixed at install; changing it reruns the installer. Program files and data stay separate, and update/uninstall never deletes data.
 - [ ] 8.9.2 Build the Host Setup Config: list the PC's own network connections with type/IP/status, accept a chosen connection or reserved private IP, refuse an address that is not on the PC, warn on Wi-Fi or dynamic addressing, default the port to 8800 with an in-use check and next-free suggestion, and never change Windows network settings.
 - [ ] 8.9.3 Build the Host data-location step: Browse with create-folder, free-space and write checks, internal-local-drive-only enforcement (network and removable drives refused with a reason), system-drive warning when another internal drive exists, automatic `DCMS-Data/{database,documents,backups}`, final-path display, and reuse-or-create prompt on reinstall.
-- [ ] 8.9.4 Build the remaining Host Setup Config steps: first admin account and institution name; private-network firewall rule for the chosen port on the Host only; service auto-start; sleep disabled; self-test; client address and port with copy; "Give this to IT" summary; same-drive backup note.
-- [ ] 8.9.5 Build the Client connect screen and window app: manual host address and port, reachability/DCMS/version test with plain-word errors, saved single host, shortcut creation, admin-gated host change tested before replacement, and no client-side data.
+- [ ] 8.9.4 Build the remaining Host Setup Config steps: private-network firewall rule for the chosen port on the Host only; service auto-start; sleep disabled; self-test; client address and port with copy; "Give this to IT" summary; same-drive backup note. The summary states in plain words "The Host PC must stay on and must not sleep", and recommends a UPS and regular backups (D-076). No admin account or institution-name question here: IT signs in as `dcms.admin` with the forced password change, and the institution name comes only from the First-time institution setup screen (D-075).
+- [ ] 8.9.5 Build the Client connect screen and window app: manual host address and port, reachability/DCMS/version test with plain-word errors, saved single host, shortcut creation, admin-gated host change tested before replacement, and no client-side data. When the Host cannot be reached, show a clear plain-words message that the Host PC may be switched off or asleep, separate from a wrong-address or version-mismatch failure (D-076).
 - [ ] 8.9.6 Add Host Admin Settings for backup location (internal, external, or network, with same-drive warning), port change that updates the firewall rule and restarts the service and warns every Client, and the admin-only database-move maintenance action.
-- [ ] 8.9.7 Verify the acceptance checks in `DCMS_Network_Install_Setup.md` section 8 on real Windows PCs, including side-by-side use with the other system, unique session cookie, and no client port or network changes.
+- [ ] 8.9.7 Bundle LibreOffice in the Host installer and install it by default, Host only (D-040 owner answer 6, D-072). Clients never get it. Keep the check that skips the install when `soffice.exe` already exists, and keep the D-072 fallback when it is missing or conversion fails. Write `DOCUMENT_PREVIEW_LIBREOFFICE_PATH` for the Host. The editor module (ONLYOFFICE or another) stays outside the installer. Host installer size grows to roughly 1 GB.
+- [ ] 8.9.8 Ship MySQL's GPL license text and a source offer inside the Host installer, and keep MySQL a separate program that DCMS only connects to (D-040 owner answer 1). MySQL keeps its own Windows service and data folder; DCMS links nothing of MySQL into its own binaries. A lawyer must check this once before release, so the task is not complete until that review is recorded.
+- [ ] 8.9.9 Verify the acceptance checks in `DCMS_Network_Install_Setup.md` section 8 on real Windows PCs, including side-by-side use with the other system, unique session cookie, and no client port or network changes. Repeat the install on the owner's two test desktops before ONP IT confirms services, firewall rules, and disabling sleep.
   - In-repo groundwork (2026-11-26): `/api/health` now returns the application name, product version, and API version for the Client compatibility test; the default session cookie is the unique name `dcms_session`; `SETUP.md` documents the Host/Client layout. Installer, window app, Host Setup Config, and Client connect screen are not built.
+- [ ] 8.9.10 Correct the PHP platform constraint in `backend/composer.json` from `"php": "^8.3"` to `^8.4.1` (and the matching `composer.lock` platform entry) so it matches the 16 locked packages that require PHP 8.4.1 or newer and the bundled PHP 8.5.x. Small separate task, not part of the installer work.
 
 ## Parking lot (ideas, NOT approved, do not build)
 - (empty)
