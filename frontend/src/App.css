@@ -378,10 +378,29 @@ h1 em { color: var(--seal); font-weight: 500; }
 .institution-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .institution-form .auth-label { margin: 4px 0 0; }
 .institution-form .institution-logo-preview { width: 96px; height: 72px; object-fit: contain; border: 1px solid var(--rule); border-radius: 7px; background: var(--surface); }
-.institution-units-grid { margin-top: 15px; }
+.institution-offices { margin-top: 15px; }
+.institution-steps { display: grid; gap: 5px; margin: 10px 0 0; padding-inline-start: 20px; color: var(--ink-muted); font-size: var(--text-xs); line-height: 1.6; }
+.institution-steps strong { color: var(--ink); font-weight: 650; }
+.config-panel .auth-label .form-hint { display: block; margin-top: 5px; font-weight: 400; }
+.config-more { grid-column: 1 / -1; margin: 6px 0 0; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 7px; background: var(--surface-sunken); }
+.config-more summary { color: var(--seal); font-size: var(--text-xs); font-weight: 650; }
+.config-more-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; gap: 8px 14px; margin-top: 12px; }
+.config-more-body .auth-label { margin: 0; }
+.config-more-body .form-hint { display: block; }
+.config-more .config-checkbox { margin: 0; }
+.office-form { padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+.office-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; gap: 8px 14px; }
+.office-form-grid .auth-label { margin: 0; }
+.office-form-grid .form-hint { display: block; }
+.office-row { align-items: flex-start; }
+.office-row .config-row-copy span { white-space: normal; }
+.institution-empty { margin-top: 19px; padding: 20px 18px; border: 1px dashed var(--rule); border-radius: 8px; background: var(--surface-sunken); }
+.institution-empty strong { display: block; color: var(--ink); font-size: var(--text-sm); font-weight: 650; }
+.institution-offices-note { margin-top: 14px; }
+.institution-empty p { max-width: 520px; margin: 6px 0 14px; color: var(--ink-muted); font-size: var(--text-xs); line-height: 1.6; }
 .unit-edit-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
 .unit-edit-form .auth-label { margin: 0; }
-.unit-edit-form .config-form-actions { margin: 0; }
+.unit-edit-form .config-form-actions { grid-column: 1 / -1; margin: 0; }
 
 .module-placeholder { display: flex; max-width: 640px; min-height: 300px; flex-direction: column; align-items: flex-start; margin-top: 26px; padding: 29px; }
 .placeholder-icon { display: grid; width: 43px; height: 43px; place-items: center; border-radius: 11px; background: var(--seal-soft); color: var(--seal); }
