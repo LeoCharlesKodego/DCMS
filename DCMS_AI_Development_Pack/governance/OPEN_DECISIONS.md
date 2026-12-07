@@ -10,10 +10,10 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-004 | Can institutions fully customize workflows? | Superseded by D-033 | Superseded by D-033 (2026-11-25): the workflow is fixed and not configurable. Original answer in principle: yes. |
 | D-005 | One institution per installation or multi-tenant platform? | Approved | One installation for one institution: Ospital ng Palawan only. |
 | D-006 | Final technology stack | Approved | Laravel/PHP backend; React with TypeScript and Vite; Tailwind; authenticated REST/JSON API; MySQL database. See decision record below. |
-| D-007 | Server operating system and hardware | Approved | Windows host on an ordinary PC, installed by the DCMS Host installer as a Windows service (D-034); no separate server purchase, Linux host, or Ubuntu baseline. The earlier Ubuntu/hardware proposal in `governance/PHASE8_DEPLOYMENT_PROPOSAL.md` is superseded. |
+| D-007 | Server operating system and hardware | Approved; amended by D-069 | Windows host on an ordinary PC, installed by the DCMS Host installer as a Windows service (D-034); no separate server purchase, Linux host, or Ubuntu baseline. The earlier Ubuntu/hardware proposal in `governance/PHASE8_DEPLOYMENT_PROPOSAL.md` is superseded. The in-browser editor is an OPTIONAL module chosen at installation; DCMS works fully without it. DCMS core never requires a VM, Linux, or BIOS changes. |
 | D-008 | Authentication and account recovery on offline LAN | Approved | Local DCMS accounts; separate administrator and user roles; administrators may manage system settings, user accounts, and user password resets. A second individual administrator can recover the primary admin; if both are locked out, use a logged, two-person server-side recovery procedure and require a new password. |
 | D-009 | Electronic signature requirements | Open | Determine whether typed approval, authenticated action, or legally compliant digital signature is required. Registration follow-up is D-043 item 3. |
-| D-010 | Document file formats, size limits, and preview needs | Approved | PDF, DOCX, XLSX, JPEG, and PNG; 50 MiB per file; no inline preview |
+| D-010 | Document file formats, size limits, and preview needs | Approved; partially superseded by D-056, D-060, and D-071 | Formats and 50 MiB limit stand. "No inline preview" and download authorization are superseded by in-system preview (PDF now; DOCX pending Prompt 3) and no-download (D-056/D-060). Private storage and SHA-256 hashes stand. The no-download rule is amended by D-071 for the optional-process-owner download fallback when the editor provider is `none`, while the document is Drafting or Returned. |
 | D-011 | Retention schedules and applicable legal bases | Open — proposal requested | Owner requested an ONP three-year proposal for review. Source evidence does not resolve trigger, digital/paper scope, or type-specific legal basis. See `RETENTION_SCHEDULE_PROPOSAL.md`. Registration retention questions are D-043 items 8-9. |
 | D-012 | Mobile access requirement | Open | Desktop-first or responsive mobile use |
 | D-013 | Backup schedule, destination, RPO, and RTO | Open — proposal prepared for review | `governance/PHASE8_DEPLOYMENT_PROPOSAL.md` proposes nightly encrypted full DB+private-file backups, 15-minute binlog archiving, separate ONP-managed primary and offline/independent secondary copies, 30-day daily / 12-month monthly retention, 15-minute DB RPO, 4-hour RTO, and monthly/quarterly restore exercises. No destination, schedule, target, or backup process is configured or approved. |
@@ -43,9 +43,20 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-037 | Client connection and host pinning | Approved | The Client connect screen takes a manual host address and port, tests reachability, DCMS response and version compatibility, explains failures in plain words, and stores exactly one host. Changing the host requires an admin and passes the test before replacing the old address. Clients hold no data. |
 | D-038 | Host permanence and firewall | Approved | The Host setup creates a private-network firewall rule for the chosen port on the Host only, starts the services with Windows, disables sleep on the Host, runs a self-test, and shows the client address with a copy button plus a "Give this to IT" summary. |
 | D-039 | LAN coexistence and session isolation | Approved | DCMS joins the existing single institutional network without VLANs, runs beside the other system on the same client PCs, uses its own app window and a unique session cookie, opens no fixed local port on clients, uses plain HTTP on the LAN, and never adds a VPN or changes adapters. Host discovery, HTTPS/external access, backup scheduling, and data sharing with the other system are deferred. |
+| D-040 | Installer and desktop-shell tooling | Partially decided 2026-12-07; not approved | Five items. Decided by the owner: MySQL stays bundled in the Host installer with GPL notices and a source offer (D-034 unchanged); the installer asks nothing about the admin or the institution name (D-075); Host always on, no sleep, UPS and backup advice in the IT summary, plain-words Client message when the Host is unreachable (D-076); PHP 8.5.x bundled; LibreOffice bundled and installed by default on the Host only. Host Setup helper tool split out to D-077 (Open). Still open: code signing, ONP IT policy, the Client window shell (Electron vs a smaller option), the specific tool picks in items 1-3, and the editor module. Nothing built. See the D-040 record below. |
 | D-041 | Single approval flow and return rules | Approved | Confirms the fixed five-step chain in D-033 and adds the owner's 2026-11-26 return rules: every return to the owner requires a comment, Returned and Rejected at MCC are the same outcome, a corrected document always restarts at step 2, no step may be skipped on the server, and every return comment stays in the history and is shown to the owner. Supplements D-033; does not supersede it. |
 | D-042 | Registration and archiving at step 5 | Approved | Reserves `registered` for step 5. Code assignment becomes `code_assigned` with `code_assigned_at`/`code_assigned_by_user_id`; step 5 records `registered_at` and the registering KMT user. Rev/version label is assigned only at step 5, deliberately overriding `GUID-002` §VI.2.6. The owner-proposes/KMT-confirms effective-date handshake is dropped; KMT enters Date of Effectivity at registration (default registration date, editable), retention years, and confirms Next Review Date (default effectivity + 3 years, editable). On revision registration the prior released version becomes superseded, with an optional SF/SS remark and date. The Document Control Register row is built from stored data. Supersedes the step-5 date handshake and the pre-review Rev display in D-033. |
 | D-043 | Registration and archiving open items | Partially resolved 2026-11-27 | Eleven of the thirteen items are now decided (D-044 to D-054): Annex 3 stays on paper and in the system; physical stamps, cabinet location, and the handover receipt are recorded in the system; e-signature is not required now (later a per-role setting); no retire/rescind and no delete path; the QMC role and `document.code.approve.high_risk` permission are retained unchanged and the high-risk code route is deferred (D-051); no immediate shredding or automatic deletion (SF/SS records the paper action); the retention period counts from the Date of Effectivity (D-052); Master Code Register and Document Control Register stay separate (D-019 stands); no email of any kind, in-app notifications only; registering a revision supersedes the prior version at registration, with the new version showing "Effective from <date>" when future-dated (D-053); and a user who owns a document may act on it at steps 2–4 when they hold the step permission, with a self-action flag on the audit event (D-054). Two items remain open and must not be built: external forms/exemption list (5) and DRRF form code/annex numbering (7). See the D-043 record below. |
+| D-068 | Who directs a document to MCC | Deferred — current flow retained; committee/role later | Keep the current direct flow from KMT format review to MCC approval for now. Do not build a committee or routing role yet. A later decision will add the committee or role that can direct (send) a document to MCC. Open question for that later decision: does every document go to MCC, with the committee or role only choosing when it goes, or does it decide whether a document needs MCC approval at all? Possible shapes, not built: (i) a configurable routing action by an assignable role, placed after KMT format review; (ii) a separate committee step with its own members and decision rule; (iii) the current direct flow (selected for now). Constraint: any new role or committee is view-only plus return-with-comment; it never edits documents. The permission policy must deny by default for roles it does not know about. See the D-068 record below. |
+| D-069 | Amend D-007: Host, optional editor, no VM/Linux/BIOS requirement | Approved; amends D-007 | The Host is a Windows machine (a PC or Windows Server); the in-browser editor is an optional module chosen at installation; DCMS works fully without it and never requires a VM, Linux, or BIOS changes. See the D-069 record below. |
+| D-070 | Editor provider setting | Approved 2026-12-01 (record restored 2026-12-07) | Setting `document_preview.editor_provider` with values `none` (default), `onlyoffice`, `zetaoffice`; only `none` implemented; non-`none` and unknown values refuse all downloads; no warning logged; unknown not coerced to `none`. See record. |
+| D-071 | Download fallback (amends the earlier no-download decision) | Approved; amends the earlier no-download decision (D-056/D-010 download clauses) | When the editor provider is `none`, the Process Owner may download only while the document is Drafting or Returned, with an "uncontrolled copy" notice, an audit entry, and re-upload through the save-edit service; nobody else can download. See the D-071 record below. |
+| D-072 | LibreOffice preview module | Approved | DOCX and XLSX are previewed read-only by converting to PDF with LibreOffice on the Windows Host, fully offline, on demand into a temporary location that is deleted after serving; falls back to "Preview not available yet" if LibreOffice is missing or conversion fails. See the D-072 record below. |
+| D-073 | Fonts and format fidelity | Approved; note conflict with the format-check specification below | Arial throughout; the automatic format check reads font family and size from the DOCX itself, never from the rendered preview. See the D-073 record below. |
+| D-074 | Installer impact (record only) | Not stated in record (approved by Project owner, 2026-12-01) | LibreOffice is an optional add-on of about 500 MB to 1 GB; the editor provider is chosen at installation. Recorded only; Phase 8.9 was left untouched by that record. See the D-074 record below. |
+| D-075 | Amend the locked Host Setup Config: admin and institution name (§3.4) | Approved 2026-12-07 | The installer and Host Setup Config ask nothing about the administrator. IT signs in as `dcms.admin` with the forced password change at first sign-in. The institution name is set only in the existing First-time institution setup screen, the single source. Amends `DCMS_Network_Install_Setup.md` §3.4 item 4; D-007 and D-034 to D-039 are otherwise unchanged. See the D-075 record below. |
+| D-076 | Amend D-038: Host stays on, UPS/backup advice, Client unreachable message | Approved 2026-12-07 | The Host PC is assumed on for the whole working day with sleep disabled. The "Give this to IT" summary adds "The Host PC must stay on and must not sleep", plus a UPS and regular-backups recommendation. The Client shows a clear plain-words message when the Host cannot be reached. Amends D-038 and extends D-037. See the D-076 record below. |
+| D-077 | Host Setup helper tool (language and framework) | Open | Deferred by the owner on 2026-12-07. Which language and framework builds the helper the installer runs after file copy for the dynamic Host Setup steps (connection list, IP ownership check, drive and free-space checks, firewall rule, power settings). Nothing chosen, nothing built. See the D-077 record below. |
 
 ## Decision recording template
 
@@ -588,4 +599,443 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 - Impacted files/modules: Versioned document storage, upload validation, file download authorization, and deployment PHP upload limits.
 - Approved by: Project owner
 - Date: 2026-11-12
+- Status: Approved; partially superseded 2026-12-01 by D-056 and D-060 (preview/download portion only)
+
+- Amendment (2026-12-01, D-056/D-060): the "Do not provide inline previews" and "authorize downloads" clauses are superseded. DCMS now previews documents inside the system (PDF now; DOCX pending the tooling decision in Prompt 3) and provides no download or export for any role. Formats (PDF, DOCX, XLSX, JPEG, PNG), the 50 MiB per-file limit, private storage, and SHA-256 hashing remain in force. The superseded clauses are retained as history.
+
+### D-055 — Preview and edit inside DCMS
+
+- Decision ID: D-055
+- Question: Where is the official document file edited?
+- Options considered: Allow download, external editing, and re-upload by reviewers; or require all editing inside DCMS.
+- Approved decision: The file the Owner uploads is official only while it is inside DCMS. Any edit must also be made inside DCMS, in the browser. No editing outside the system.
+- Reason: The Process Owner is responsible for creating and revising documents and for their content (ONP_ORIGINAL_GUIDELINES.md). Registered documents get no manual corrections, and every change goes through the revision process.
+- Impacted files/modules: `specifications/SPEC.md`; `workflows/DOCUMENT_LIFECYCLE.md`; storage, preview, and edit services; audit log; `reference/PLAN.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
 - Status: Approved
+
+### D-056 — No document download
+
+- Decision ID: D-056
+- Question: May any role download or export a document file?
+- Options considered: Allow Division Head/Reviewer download, edit, and re-upload until automatic checks pass (earlier rule); or prohibit download entirely.
+- Approved decision: No role can download documents, because editing is done in the system. This replaces the earlier rule that let the Division Head download, edit, and re-upload until the automatic checks pass; that earlier rule is superseded (see D-010 amendment), not deleted. The file is served for preview only, inline, through an authorized route, with no download link in the UI; storage stays on the private disk. This is a policy and UI control, not DRM: a browser preview can still be screenshotted.
+- Reason: Editing happens inside DCMS (D-055), so download is unnecessary and would bypass in-system controls. Amended by D-071 for the optional process-owner download fallback when the provider is `none`.
+- Impacted files/modules: `architecture/DATABASE_SCHEMA.md`; version file routes and controllers; preview UI; `governance/OPEN_DECISIONS.md` (D-010 amendment).
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved; supersedes the download/edit/re-upload clause of the earlier rule (D-010 partially superseded)
+
+### D-071 — Download fallback (amends the earlier no-download decision)
+
+- Decision ID: D-071
+- Question: When the in-browser editor is not installed, how does the Process Owner edit a document outside DCMS without breaking the no-download rule?
+- Options considered: Close the no-download rule entirely; or allow a narrow Owner-only download fallback for Drafting/Returned documents with audit and re-upload.
+- Approved decision: The earlier no-download decision is amended as follows. When the editor provider is `none`, the Process Owner may download the file only while the document is Drafting or Returned, to edit it. The UI shows an "uncontrolled copy" notice, the download is written to the audit log, and the file itself is not modified. The Owner then re-uploads it through the existing save-edit service. The file is official only once it is uploaded back into DCMS. Nobody else can ever download.
+  - When an editor provider is active, no downloads at all, as already decided.
+  - The Owner's edit-and-upload loop after each return (from Reviewer, KMT, or MCC) is the intended fallback flow.
+- Reason: The owner's rule was that there is no download if the edit can be made inside the system; when the provider is `none`, the Owner must edit externally and re-upload through the save-edit service.
+- Impacted files/modules: D-056; D-010; save-edit service; download route and audit; `reference/PLAN.md` step F.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved; amends the earlier no-download decision (D-056/D-010 download clauses)
+
+### D-057 — Role rename: Division Head to Reviewer
+
+- Decision ID: D-057
+- Question: What is the role formerly called "Division Head" called?
+- Options considered: Keep "Division Head"; rename to "Reviewer".
+- Approved decision: The role "Division Head" is now called **Reviewer** everywhere in DCMS (UI labels, docs, specs). For database role keys and code identifiers, the required changes and their risk are reported first; migration happens only if it is safe and covered by tests (see Prompt 2).
+- Reason: Owner decision to align terminology with the review responsibility; avoids implying division-management authority beyond review.
+- Impacted files/modules: `specifications/SPEC.md`; `specifications/ROLES_AND_PERMISSIONS.md`; `workflows/DOCUMENT_LIFECYCLE.md`; UI labels and messages; role/permission seeders (identifier migration deferred).
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-058 — Who can edit
+
+- Decision ID: D-058
+- Question: Who may edit a document, and in which statuses?
+- Options considered: Reviewer/KMT/MCC may edit; or only the Process Owner, and only while Drafting or Returned.
+- Approved decision: Only the **Process Owner** can edit a document, and only while its status is Drafting or Returned. Reviewer, KMT, and MCC never edit. Editing is false for everyone else, and false after submission and after registration.
+- Reason: The Process Owner is responsible for content; review roles comment and return only.
+- Impacted files/modules: permission policy (`canEdit`); version edit routes; UI edit controls; `specifications/SPEC.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-059 — Lock on submission
+
+- Decision ID: D-059
+- Question: Can the Owner edit or withdraw a document after submitting it?
+- Options considered: Allow the Owner to pull back or edit after submission; or lock on submission.
+- Approved decision: Once the Owner submits, the Owner cannot edit or pull the document back. The Owner can edit again only after the Reviewer, KMT, or MCC returns it. A return reopens editing for the Owner only. After the Owner fixes a returned document it restarts at Reviewer review (existing single-flow rule, D-041).
+- Reason: Submission transfers control to the review chain; returns are the only reopen path.
+- Impacted files/modules: lifecycle status guards; workflow return handling; `specifications/SPEC.md`; `workflows/DOCUMENT_LIFECYCLE.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-060 — Who can view
+
+- Decision ID: D-060
+- Question: Who may preview a document?
+- Options considered: All authenticated users; or only roles involved at the current stage.
+- Approved decision: Preview is allowed for the roles involved at the current stage: the Owner, Reviewer, KMT, and MCC. After registration, authorized staff can view read-only. Reviewer, KMT, and MCC can comment and return with a comment. Assumption to confirm with the owner: the Owner can view their own document while it is in review.
+- Reason: Preview follows the approval chain; registered documents become read-only reference material.
+- Impacted files/modules: permission policy (`canView`, `canComment`, `canReturn`); preview route; UI; `specifications/SPEC.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved (assumption noted for owner confirmation)
+
+### D-061 — Registered definition
+
+- Decision ID: D-061
+- Question: When is a document "registered", and what follows?
+- Options considered: Code assignment counts as registration; or registration happens only at step 5.
+- Approved decision: A document is "registered" only after MCC approves it and KMT registers the approved document (step 5). From registration it is read-only, and any change needs a new revision started by the Owner. Before registration it is a working document. (Consistent with D-042.)
+- Reason: Registration is the step-5 release event; working documents remain editable under D-058/D-059.
+- Impacted files/modules: `specifications/SPEC.md`; `workflows/DOCUMENT_LIFECYCLE.md`; status model.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-062 — Uncontrolled mark
+
+- Decision ID: D-062
+- Question: How is an unregistered document marked in preview?
+- Options considered: No mark; or show "Uncontrolled, not for official use" until registration.
+- Approved decision: Until KMT registers a document, the preview shows an "Uncontrolled, not for official use" mark. It is removed on registration.
+- Reason: Prevents uncontrolled working copies being mistaken for official documents.
+- Impacted files/modules: preview UI; registration flow; `specifications/SPEC.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-063 — Checks and versions on edit
+
+- Decision ID: D-063
+- Question: What happens to automatic checks and version numbers when an edit is saved during review?
+- Options considered: Re-run checks on every save and allow version changes; or re-run checks only, with no version change.
+- Approved decision: Every saved edit re-runs the automatic format, code, and duplicate checks. There is no version change during review. The version is assigned only when KMT registers the document (existing rule, D-042).
+- Reason: Keeps review edits lightweight and avoids premature version labels.
+- Impacted files/modules: save-edit service; check services; version model; `specifications/SPEC.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-064 — History and audit
+
+- Decision ID: D-064
+- Question: How are edits, views, and returns recorded?
+- Options considered: Overwrite the file in place; or keep the original and store snapshots plus audit events.
+- Approved decision: The original upload is kept untouched. Each saved edit is stored as an internal snapshot (document, user, time, file checksum, file path). Every view, edit, and return is written to the audit log.
+- Reason: Preserves the original evidence and a full audit trail for registered-document control.
+- Impacted files/modules: snapshot storage; audit log; save-edit service; `specifications/SPEC.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-065 — Server-side enforcement
+
+- Decision ID: D-065
+- Question: Is UI hiding sufficient to enforce the preview/edit rules?
+- Options considered: Enforce only in the UI; or enforce on the server on every route.
+- Approved decision: All of the above is enforced on the server on every route. Hiding buttons in the UI is not enough.
+- Reason: Prevents bypass through direct API calls.
+- Impacted files/modules: all preview/edit/download routes; permission policy; tests.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-066 — Controlled print (open)
+
+- Decision ID: D-066
+- Question: How does KMT print stamped Authorized Copies after registration, and do the blue/purple/red stamps become digital marks?
+- Options considered: Not decided.
+- Approved decision: Not decided. Open item. Related to D-022 (physical copy controls).
+- Reason: Owner left this open; depends on the existing stamp decision.
+- Impacted files/modules: future controlled-print feature; D-022.
+- Approved by: (open)
+- Date: 2026-12-01
+- Status: Open
+
+### D-067 — Editor tooling (open)
+
+- Decision ID: D-067
+- Question: Which in-browser editor is used for DOCX, how are DOCX previews produced, and does it run on the Windows PC Host?
+- Options considered: Not decided; research in Prompt 3.
+- Approved decision: Not decided. Open item. Research and test plan in `preview-prompt/Preview_Edit_Prompt_3_Editor_Tooling.md`.
+- Reason: Depends on Prompts 1 and 2; research only, no code.
+- Impacted files/modules: future DOCX preview/edit feature; `reference/PLAN.md` step C.
+- Approved by: (open)
+- Date: 2026-12-01
+- Status: Open
+
+### D-072 — LibreOffice preview module
+
+- Decision ID: D-072
+- Question: How are DOCX and XLSX previewed when the editor provider is `none`?
+- Options considered: Ship no preview at all; or add a read-only LibreOffice PDF preview on the Windows Host.
+- Approved decision: DOCX and XLSX are previewed read-only by converting them to PDF with LibreOffice, installed on the Windows Host and working fully offline. Conversion happens on demand into a temporary location, not into record storage. The converted PDF is deleted immediately after it has been served to the browser, and a cleanup job removes any leftover temporary files after a short time. The converted PDF is never a record. The uploaded source file, its SHA-256, and its audit trail are never touched. The "Uncontrolled, not for official use" mark applies until registration, as before. The preview shows the fonts detected in the DOCX next to the document. If LibreOffice is not installed or conversion fails, the existing "Preview not available yet" response applies. Conversions run one at a time, with a timeout, macros off, a limited Windows account, and a cleaned temp folder.
+- Reason: The owner chose option A in Prompt 4: a read-only LibreOffice PDF preview for DOCX/XLSX on the Windows Host.
+- Impacted files/modules: DOCX/XLSX preview; temporary-file handling; audit; `reference/PLAN.md` step E.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-073 — Fonts and format fidelity
+
+- Decision ID: D-073
+- Question: Which fonts are required, and where does the automatic format check read font family and size?
+- Options considered: Use the rendered preview as the format-truth source; or read fonts from the DOCX and treat preview differences as non-authoritative.
+- Approved decision: The guidelines specify Arial throughout (codes Arial 10 Bold, body Arial 11, titles Arial 12 or 14; the title-size conflict is already D-023). The automatic format check must read font family and size from the DOCX itself (styles, runs, headers, footers, tables), never from the rendered preview. A font that is not installed on the Host only affects how the preview looks. LibreOffice and Word can lay out text slightly differently, so exact placement (header code box, footer code, table borders) in the preview is a good view, not a pixel-exact copy.
+- Test noted: Record an open test to convert real ONP documents (one policy, one procedure, one form, one with tables) and compare them with Word. The owner does not have the exact files at hand yet.
+- Reason: Format fidelity is judged from the source DOCX, not from the preview; the preview is a read-only good view.
+- Impacted files/modules: format-check implementation; preview; `reference/PLAN.md` step E; open test item.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved; note conflict with the format-check specification below
+
+### D-074 — Installer impact (record only)
+
+- Decision ID: D-074
+- Question: What is the installer impact of adding LibreOffice and choosing an editor provider?
+- Options considered: Record the impact now; or let Phase 8.9 decide.
+- Approved decision: LibreOffice is an optional add-on of about 500 MB to 1 GB. The editor provider is chosen at installation. This is recorded only here; Phase 8.9 stays untouched.
+- Reason: The owner asked for a record only, not a change to Phase 8.9.
+- Impacted files/modules: D-074 record; installer planning (Phase 8.9 unchanged).
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved
+
+### D-068 — Who directs a document to MCC (deferred)
+
+- Decision ID: D-068
+- Question: Who directs a document to MCC, and what does that direction decide?
+- Owner request: A committee or a user role should be able to direct (send) a document to MCC. How it is implemented is not yet decided.
+- Question for the later decision: Does every document go to MCC, with this committee or role only choosing when it goes, or does it decide whether a document needs MCC approval at all?
+- Options considered (not built):
+  - (i) A configurable routing action by an assignable role, placed after KMT format review.
+  - (ii) A separate committee step with its own members and decision rule.
+  - (iii) Keep the current direct flow from KMT to MCC.
+- Approved decision: Keep option (iii), the current direct flow from KMT format review to MCC approval, for now. Do not build a committee or routing role yet. The committee or role that directs documents to MCC will be added later by a separate decision.
+- Constraint: Whichever shape is chosen later, any new role or committee is view-only plus return-with-comment. It never edits documents. The permission policy must deny by default for roles it does not know about.
+- Reason: Owner decided on 2026-12-01 to retain the current flow for now and defer the committee/role to a later decision; build nothing for it now.
+- Impacted files/modules: future routing/workflow decision; `specifications/SPEC.md`; `specifications/ROLES_AND_PERMISSIONS.md`; permission policy; `reference/PLAN.md`.
+- Related decision: D-033 and D-041 fix the current five-step chain with MCC approval as step 4. Option (iii) keeps that chain. Options (i) and (ii) would amend or supersede it later and must not be built now.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Deferred — current flow retained; committee/role later
+
+### D-069 — Amend D-007: Host, optional editor, no VM/Linux/BIOS requirement
+
+- Decision ID: D-069
+- Question: Does DCMS require a VM, Linux, or BIOS changes, and is the in-browser editor required?
+- Options considered: Treat the in-browser editor as required on a special Host; or record it as an optional module on the approved Windows Host.
+- Approved decision: The Host is a Windows machine (a PC or Windows Server). The in-browser editor is an OPTIONAL module chosen at installation. DCMS works fully without it. DCMS core never requires a VM, Linux, or BIOS changes. Amends D-007.
+- Reason: The owner settled that DCMS must stay simple to deploy on an ordinary PC or on a server PC where virtualization, BIOS changes, or Linux cannot be assumed.
+- Impacted files/modules: D-007 record; `specifications/SPEC.md`; `reference/PLAN.md`.
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved; amends D-007
+
+### D-070 — Editor provider setting
+
+- Decision ID: D-070
+- Question: What is the editor provider setting, what values does it take, and what happens for a value other than 'none' or an unknown value?
+- Options considered: a single setting selecting the in-browser editor, with values 'none', 'onlyoffice', 'zetaoffice'.
+- Approved decision: DCMS gets a setting `editor_provider` (config key `document_preview.editor_provider`, env `DOCUMENT_EDITOR_PROVIDER`) with allowed values `none` (default), `onlyoffice`, `zetaoffice`. Only `none` is implemented; no in-browser editor is built yet (D-067 stays OPEN). When the value is `none`, the Process Owner may download the document file while it is Drafting or Returned (D-071). When the value is `onlyoffice`, `zetaoffice`, or any value other than `none`, no download is exposed: `canDownloadForEdit` returns false for every user and status, so the download route returns 403. An unknown value is not coerced to `none` and is treated the same as a non-`none` value (refused); the implementation logs no warning. ONLYOFFICE's Windows installer officially requires Windows Server 2016 or higher and is not supported on Windows 10/11. All editor providers, when implemented, must save through the existing save-edit service (permissions, snapshot, re-run checks, audit). The setting does not change the save-edit rules in PLAN.md step C.2. Known gap: the config comment and Prompt 4 said a warning is logged for an invalid value; the implementation does not log one. Logging a warning is a possible later improvement.
+- Reason: The owner settled the editor as an optional module chosen at installation (D-069); this record fixes the setting name, its values, and the fallback/refusal behaviour. Verified against the implementation in `backend/app/Services/DocumentPermissionPolicy.php`.
+- Impacted files/modules: `backend/config/document_preview.php`; `backend/app/Services/DocumentPermissionPolicy.php`; `backend/app/Http/Controllers/DocumentFileDownloadController.php`; `reference/PLAN.md` step C.1 (cites D-070).
+- Approved by: Project owner
+- Date: 2026-12-01
+- Status: Approved 2026-12-01 (record restored 2026-12-07)
+
+### D-040 — Installer and desktop-shell tooling
+
+- Decision ID: D-040
+- Question: Which installer, Windows-service and web-server stack, client window shell, MySQL delivery method, and LibreOffice delivery method should Phase 8.9 use so the locked Host/Client model (D-034 to D-039) can be built?
+- Options considered: Per item below. Every option is Windows-only; Linux and macOS are out of scope.
+- Approved decision: **Partial. No tooling is approved.** Status is Partially decided (2026-12-07), not Approved: the owner answered the delivery and licensing questions (see "Owner answers" below), while the specific tool picks and the Client window shell remain Proposed. No installer script, service script, shell code, dependency, or binary exists in the repository, and none may be added until the owner approves those parts.
+
+#### Facts checked in the repository before proposing
+
+- Stack: Laravel 13.17 (`backend/composer.json`), React 19 + TypeScript 7 + Vite 8 (`frontend/package.json`), MySQL 8.4 is the approved production engine (D-006).
+- PHP constraint mismatch: `composer.json` declares `"php": "^8.3"` and `composer.lock` carries `platform.php = ^8.3`, but **16 locked packages require PHP `>=8.4.1`** (`symfony/clock`, `symfony/console`, `symfony/css-selector`, `symfony/error-handler`, `symfony/event-dispatcher`, and 11 others). The Host must therefore bundle **PHP 8.4.1 or newer**; the `^8.3` declaration is wrong and should be corrected separately. Proposal: bundle PHP **8.5.x** (security support to 2029-12-31) rather than 8.4 (security support to 2028-12-31).
+- No tooling exists yet: no `.iss`, `.wxs`, `tauri.conf.json`, Electron main process, or installer folder anywhere in the repository. Phase 8.9 has only the in-repo groundwork recorded in 8.9.9 (`/api/health`, `dcms_session` cookie, `SETUP.md` Host/Client section).
+- The built client is not served by the backend today: Vite writes `frontend/dist`, and Laravel has no route that serves it. Whatever web server is chosen must serve that folder and send `/api` to `backend/public/index.php` on one origin, because the client calls the API by relative path and the session cookie is same-origin.
+- `QUEUE_CONNECTION=sync` and `CACHE_STORE=file` are the defaults, so no queue worker or scheduler daemon is required today; that matters for item 2 (no service wrapper is needed for the core stack).
+
+#### Item 1 — Installer tool
+
+| Option | Version checked | Strengths | Costs |
+|---|---|---|---|
+| **Inno Setup** | 7.1.1 (2026-10-28) | Free; source available; single text `.iss` script; custom wizard pages for Host/Client in Pascal Script; `/VERYSILENT` silent install and silent uninstall; `[UninstallDelete]` lets us guarantee `DCMS-Data` is never touched; code signing and timestamping built in; ~2 MB overhead | Pascal Script is a niche language; no native MSI, so no Group Policy / SMS deployment; commercial licence is requested, not required |
+| WiX Toolset | v7.0.1 (2026-10-26) | Native MSI + Burn bootstrapper; best enterprise deployment story; precise component/upgrade rules; `msiexec /qn` | MS-RL source and, since v6, binary releases fall under the Open Source Maintenance Fee EULA for revenue-generating users; needs .NET SDK 8+ to build; most authoring effort of the three |
+| NSIS | 3.13 | zlib licence; smallest overhead; `/S` silent | Custom pages are clunkier than Inno's; weaker built-in wizard framework; fewer worked examples for a Host/Client fork |
+
+- **Recommendation: Inno Setup 7.**
+- Reason: one declarative text file an AI agent can read end to end, first-class custom pages for the Host/Client fork, explicit uninstall control (the one thing that must never go wrong), silent install for institutional rollout, and no licence fee or maintenance-fee obligation.
+- Main risk: the installer will be unsigned at first, so Windows SmartScreen and UAC will warn IT on every PC. A code-signing certificate and timestamping are a separate owner cost; this cannot be fixed by tooling choice.
+- Repository change: new `installer/` folder — `dcms.iss`, `assets/` (icons, licence texts), committed `config/` templates, and a gitignored `payload/` holding the built PHP, Apache, LibreOffice, backend release, frontend `dist`, and client installer. A version-pin plus SHA-256 checksum file is committed; binaries never are.
+- Note for the owner: the live dynamic steps (enumerating the PC's connections, validating the chosen IP, free-space and drive-type checks, firewall, power settings) are not good fits for Inno's Pascal Script. The proposal assumes they are implemented by a small helper executable that the installer runs after file copy, and that helper's language is **not decided here** (see owner questions).
+
+#### Item 2 — Windows service wrapper and web-server stack
+
+| Option | How each part runs | Strengths | Costs |
+|---|---|---|---|
+| **Apache 2.4 (Apache Lounge x64) + `mod_fcgid` + PHP 8.5 NTS; MySQL 8.4 native service** | `httpd -k install` registers Apache as a service; `mysqld --install` registers MySQL; `mod_fcgid` supervises `php-cgi.exe` | No wrapper at all; both services are native and start with Windows; logs are plain files; `sc failure` gives restart-on-failure; single origin serves `frontend/dist` and proxies to Laravel | PHP+FastCGI on Windows is the least-travelled path in the stack; build pairing must be pinned and tested; Windows PHP has no FPM |
+| IIS + PHP FastCGI + MySQL native service | IIS is the Windows `W3SVC` service; PHP registered as a FastCGI application | Microsoft-supported server, already on Windows, no third-party web-server binaries | Requires enabling the IIS Windows role (a system change beyond DCMS, and often locked down by institutional policy); configuration through `appcmd`/`applicationHost.config` is harder to version and verify |
+| Nginx for Windows + `php-cgi` under a wrapper | Nginx as a service; `php-cgi` needs a supervisor | Small, simple config; nginx config is familiar | Windows nginx has documented limitations (single worker, no graceful reload parity); two processes to supervise; wrapper needed for `php-cgi` |
+
+Wrapper comparison: **WinSW 2.14.2** (MIT, maintained, XML config, restart-on-failure, log rotation) is the wrapper to use if one is ever needed. **NSSM 2.24** is not maintained (last release 2014) and should not be chosen. Native `sc.exe`/`mysqld --install`/`httpd -k install` need no wrapper.
+
+- **Recommendation: Apache 2.4 + `mod_fcgid` + PHP 8.5 NTS, MySQL 8.4 installed as a native service, and no WinSW/NSSM for the core stack.** WinSW is reserved for a future queue worker or scheduled job, not needed while `QUEUE_CONNECTION=sync`.
+- Reason: the smallest number of moving parts that still starts at boot, restarts on failure, writes readable logs, and can be updated file-by-file. It also gives the single origin the client needs without CORS.
+- Main risk: PHP 8.5 + Apache 2.4 + `mod_fcgid` on Windows is not the configuration Laravel's docs exercise most; a pinned, smoke-tested combination and an explicit `php.ini`/`httpd.conf` in the repo are required, and FastCGI process-account permissions on `DCMS-Data` must be solved before installation can be called done.
+- Repository change: committed text templates `installer/config/httpd.conf`, `php.ini`, and `my.ini`; `installer/payload/{apache,php}` for the built binaries (ignored); no service scripts are written until approval.
+
+#### Item 3 — Client window shell
+
+| Option | Size / runtime | Window, storage, host setting | Strengths | Costs |
+|---|---|---|---|---|
+| **Electron** | ~120–180 MB installed; bundles Chromium | Own `BrowserWindow`; `session.fromPartition('persist:dcms')` isolates storage per app; loads `http://host:8800` directly, no local server or port | No runtime prerequisite at all, which matters on an offline LAN where Edge/WebView2 may be absent or policy-managed; TypeScript only, matching the repo; excellent packaging docs (`electron-builder`) incl. silent NSIS install and signing | Large per-client footprint; Chromium security fixes arrive only when DCMS ships a new client build |
+| Tauri 2 | ~5–10 MB installer; uses system WebView2 | Own window; app data directory per app; loads the host URL | Small; WebView2 is preinstalled on Windows 11 and on eligible Windows 10 | WebView2 can be missing (clean/older Windows 10, LTSC), and the offline Evergreen standalone adds ~150 MB anyway; needs a Rust + MSVC toolchain that the repo does not have |
+| WebView2 shell (C# WinForms, .NET Framework 4.8) | ~2–5 MB; uses system WebView2 | Own window; explicit `UserDataFolder`; URL from config | Smallest and no extra runtime beyond WebView2 and .NET Framework 4.8 (built into Windows 10/11) | Introduces C#/.NET to a repository that has none; WebView2 still may be missing |
+
+- **Recommendation: Electron.**
+- Reason: it removes the WebView2 prerequisite entirely (a real concern on an institutional LAN with no internet), keeps the client in the same language and toolchain as `frontend/`, and makes "test the connection, then save one host" a normal app screen rather than an installer trick.
+- Main risk: installer size and the fact that an outdated bundled Chromium only gets fixed by a new DCMS release. Mitigation: rebuild the client every release and keep it loading only the trusted Host origin, with Node integration off and a narrow preload bridge.
+- Repository change: new `desktop/` workspace (`package.json`, `src/main.ts`, `src/preload.ts`, `src/connect/` for the host/port test screen, `build/` icons and signing config). Host and port are stored in `%APPDATA%\DCMS\client-config.json`; no document data, no local port, no network changes.
+
+#### Item 4 — MySQL bundling
+
+| Option | What ships to ONP | Licensing position |
+|---|---|---|
+| Bundle MySQL 8.4 Community inside the DCMS installer | MySQL binaries are redistributed by the project | **GPLv2.** Shipping the binaries is distribution, so GPL reaches the combined work unless DCMS itself is GPL-compatible or an Oracle commercial/OEM licence is bought. The Universal FOSS Exception covers MySQL client libraries used by FOSS applications; DCMS is not stated to be FOSS. |
+| **Require the official MySQL 8.4 LTS package (installed by IT, or the installer runs an IT-supplied official MSI silently)** | No MySQL binaries in the DCMS installer | No distribution of MySQL by the project; ONP obtains MySQL from Oracle. Licensing question disappears. |
+| Bundle a MySQL-compatible fork (MariaDB) | Fork binaries redistributed | Also GPLv2, same distribution problem, and it changes the approved engine (D-006). Not recommended. |
+
+- **Proposal at the time: do not redistribute MySQL** (the Host installer would require the official Oracle MySQL 8.4 LTS package). **This was not adopted.** It also conflicted with D-034 ("bundles MySQL … IT installs one file and nothing else"), which is why the point stopped there on 2026-12-07.
+- **Owner decision (2026-12-07): MySQL stays bundled in the Host installer, and D-034 is unchanged.** The owner accepted the licensing consequence, with these requirements:
+  - The DCMS source stays private.
+  - The installer ships MySQL's GPL license text and a source offer, so the MySQL source the bundled binaries were built from is available.
+  - MySQL runs as a separate program, in its own Windows service and its own data folder; DCMS only connects to it and links nothing of MySQL into DCMS's own binaries.
+  - A lawyer must check this once before release. This is recorded, not resolved: GPLv2 distribution of the server binaries and the Universal FOSS Exception (client libraries in FOSS applications only) still apply, and the review may change the plan.
+- Main risk: an unfavourable legal review arriving after the installer is built. The separate-program boundary and the shipped notices keep the fallback (IT installs the official Oracle package instead) a one-step change if the review requires it.
+- Repository change: MySQL binaries in the ignored `installer/payload/mysql`; `installer/config/my.ini`; a committed MySQL licence text and source-offer document under `installer/assets/`; build task 8.9.8.
+
+#### Item 5 — LibreOffice preview dependency (D-072, D-073, D-074)
+
+| Option | Behaviour | Licensing position |
+|---|---|---|
+| **Bundle the official LibreOffice MSI as an optional Host component (selected by default)** | Installed silently with `msiexec /qn` when the component is ticked; skipped if `soffice.exe` is already present; path written as `DOCUMENT_PREVIEW_LIBREOFFICE_PATH` | **MPL 2.0.** Redistribution inside an installer is allowed; it does not make DCMS open source; keep LibreOffice's licence notices and make its source available as MPL requires. No fee. |
+| Require it as an IT prerequisite | Installer only checks `soffice.exe` and warns | No redistribution; same MPL result if ONP installs it themselves |
+| Download and install during setup | Impossible offline; rejected | n/a |
+
+- **Proposal at the time: bundle the official LibreOffice MSI as an optional Host component, ticked by default.**
+- **Owner decision (2026-12-07): bundle it in the Host installer and install it by default, Host only.** Clients never get LibreOffice. Keep the check that skips the install when `soffice.exe` already exists, and keep the D-072 fallback when it is missing or conversion fails. The editor module (ONLYOFFICE or another) stays outside the installer. The Host installer grows to roughly 1 GB.
+- Reason: D-072 requires a fully offline preview and D-074 already budgets 500 MB–1 GB; bundling is the only delivery that works with no internet and no extra IT step, and MPL 2.0 imposes no obligation on DCMS's own licence.
+- Main risk: installer size grows to roughly 1 GB, so the offline media and install time grow with it; LibreOffice upgrades then mean a new DCMS release rather than a Microsoft-Store-style update. Headless conversion must still run one at a time under a limited account with its own profile folder (PLAN step E.5).
+- Repository change: LibreOffice MSI in the ignored `payload/`; a Host-only component in `dcms.iss` that installs by default and is skipped when `soffice.exe` is present; `DOCUMENT_PREVIEW_LIBREOFFICE_PATH` written into the Host `.env`; the editor module (ONLYOFFICE or other) stays outside the installer, per D-074 and PLAN step C.
+
+#### Owner answers (recorded 2026-12-07)
+
+Recorded exactly as given by the project owner. These answers set the status of D-040 to **Partially decided**, not approved.
+
+1. **MySQL:** stays bundled in the Host installer. D-034 is unchanged. The DCMS source stays private. Add a requirement that the installer ships MySQL's GPL license text and a source offer, and that MySQL runs as a separate program that DCMS only connects to. Note that a lawyer should check this once before release.
+2. **Host PC:** assumed always on during working hours, sleep disabled. Add to the "Give this to IT" summary: "The Host PC must stay on and must not sleep." Add a clear plain-words message on the Client when the Host is unreachable. Recommend a UPS and regular backups in the IT summary.
+3. **First admin:** the installer asks nothing about the admin. IT signs in as `dcms.admin` (forced password change at first sign-in).
+4. **Institution name:** set in the existing First-time institution setup screen, the single source. The installer does not ask for it.
+5. **PHP:** bundle PHP 8.5.x in the Host installer. Fix `backend/composer.json` from `^8.3` to `^8.4.1` as a separate small task (8.9.10), not part of this documentation task.
+6. **LibreOffice:** bundled in the Host installer and installed by default, Host only. Clients never get it. Keep the check that skips the install if `soffice.exe` already exists, and keep the D-072 fallback if it is missing. The editor module (ONLYOFFICE or other) stays outside the installer. Note the Host installer size grows to roughly 1 GB.
+7. **Host Setup helper tool** (PowerShell/WinForms, .NET, or other): not decided now. It has its own decision number, D-077.
+
+Decided by these answers: MySQL delivery (item 4) and its licence-notice requirement; PHP 8.5.x bundling; LibreOffice bundling and default install on the Host only; the admin and institution-name handling (D-075); Host availability wording, UPS/backup advice, and the Client unreachable message (D-076).
+
+Left open by these answers: code signing (certificate availability, whether unsigned is acceptable); ONP IT policy on services, firewall rules, and disabling sleep (test on the owner's two test desktops first, then confirm with ONP IT); the Client window shell, Electron versus a smaller option, pending the owner's answer on Client download size (Electron is roughly 100 MB per Client); the specific tool picks proposed here (Inno Setup, Apache + `mod_fcgid` + PHP, WinSW/NSSM, Electron), which stay Proposed; the Host Setup helper tool (D-077, Open); and the document editor module for in-system editing, which stays outside the installer.
+
+#### Overlap flagged in the proposal: installer-created admin versus the shipped default administrator (resolved by D-075)
+
+This was flagged, not decided, in the proposal, and the owner resolved it on 2026-12-07 (see D-075). The analysis is kept as the record of why. The locked spec (`DCMS_Network_Install_Setup.md` §3.4) has the Host Setup Config create the **first admin account and institution name**. The application now seeds a **permanent default administrator** instead: `DefaultAdministratorSeeder` creates username `dcms.admin` / `admin@dcms.local` with `is_default_admin = 1`, a generated temporary password shown once, and `must_change_password = true`; `dcms:reset-admin-password` rotates it from the server console; `ReferenceDataSeeder` runs the seeder; the app also has a **First-time institution setup** screen after first sign-in.
+
+If both flows are built as written, install creates an administrator the app never uses, or the app creates a second administrator with a password nobody sees. The installer flow must pick one of these, and only the owner can:
+
+1. **Installer collects the admin email/name and passes them to the seeder** (`DCMS_ADMIN_USERNAME`, `DCMS_ADMIN_EMAIL`, `DCMS_ADMIN_INITIAL_PASSWORD`), so there is exactly one default administrator and the forced password change still happens; or
+2. **Installer collects nothing about accounts**; IT completes the Host setup and then signs in as `dcms.admin` with the password printed during installation, changing it at first sign-in; or
+3. **Installer creates a normal system administrator** and the default administrator is disabled, which contradicts the current default-admin design and needs a separate decision.
+
+Institution name has the same shape: the app's Institution setup screen already collects it, and there is one ONP institution (D-001, D-005). Duplicating it in the installer risks two sources of truth.
+
+**Recorded resolution (D-075):** option 2. The installer and Host Setup Config ask nothing about the administrator or the institution name. IT signs in as `dcms.admin` with the forced password change at first sign-in, and the First-time institution setup screen stays the single source for the institution name.
+
+#### Still open
+
+D-040 stays **Partially decided** and is not approved. Decided on 2026-12-07: MySQL bundled inside the Host installer with GPL notices and a source offer (D-034 unchanged); no admin or institution-name question in the installer (D-075); Host availability wording, UPS/backup advice, and the Client unreachable message (D-076); PHP 8.5.x bundled; LibreOffice bundled and installed by default on the Host only.
+
+Still open:
+- The specific tool picks in items 1-3 (Inno Setup, Apache 2.4 + `mod_fcgid` + PHP, WinSW vs NSSM) stay Proposed; the owner has not approved them.
+- The Client window shell: Electron versus a smaller option, pending the owner's answer on Client download size (Electron is roughly 100 MB per Client).
+- Code signing: whether a certificate is available, and whether an unsigned installer is acceptable.
+- ONP IT policy on services, firewall rules, and disabling sleep: test first on the owner's two test desktops, then confirm with ONP IT.
+- The Host Setup helper tool's language and framework: D-077 (Open).
+- The document editor module for in-system editing. Until one is chosen, the Owner edits by download, Word on their own PC, and re-uploads (the D-071 fallback).
+
+- Impacted files/modules: `installer/` (new), `desktop/` (new), `SETUP.md`, `README.md`, `DCMS_Network_Install_Setup.md` (§3.4 item 4 and §3.6/§4.2 wording, amended by D-075 and D-076 but not yet corrected in that file), `reference/PLAN.md` Phase 8.9 (updated by this task), `backend/composer.json` (PHP constraint correction, task 8.9.10).
+- Approved by: partially — project owner recorded answers to items 1-7 on 2026-12-07; the tool picks are not approved
+- Date: 2026-12-07
+- Status: Partially decided (2026-12-07) — not approved
+
+### D-075 — Amend the locked Host Setup Config: no admin or institution name in the installer
+
+- Decision ID: D-075
+- Question: Does the Host installer (or the Host Setup Config it runs) create the first administrator account and set the institution name?
+- Options considered:
+  - (i) Installer collects the admin username/email/password and the institution name, and passes them to the seeder.
+  - (ii) Installer asks nothing about accounts; IT signs in as the shipped default administrator and changes the password at first sign-in.
+  - (iii) Installer creates a normal system administrator and the shipped default administrator is disabled.
+- Approved decision:
+  - **First admin:** the installer and the Host Setup Config ask nothing about the administrator. IT signs in as `dcms.admin` with the password produced by `DefaultAdministratorSeeder` (or rotated with `dcms:reset-admin-password`), and the forced password change at first sign-in stands (`must_change_password = true`).
+  - **Institution name:** set only in the existing First-time institution setup screen, which is the single source. The installer does not ask for it.
+- Amends: `DCMS_Network_Install_Setup.md` §3.4 item 4 ("First admin account and institution name"), locked 2026-11-26 and recorded with D-034 to D-039. No single decision of that group owns §3.4 item 4, so this amendment cites the section itself plus D-034's installer scope. D-007 and D-034 to D-039 are not edited and otherwise stand.
+- Reason: Owner answers 3 and 4 on 2026-12-07. One source of truth per setting, and the application already implements both flows: the default administrator seeder and the First-time institution setup screen.
+- Impacted files/modules (nothing changed by this documentation task): `reference/PLAN.md` 8.9.4 (edited in this task); `DCMS_Network_Install_Setup.md` §3.4 still carries the old wording and needs a separate documentation correction; `backend/database/seeders/DefaultAdministratorSeeder.php`, `ResetAdminPassword` command, and the First-time institution setup screen describe the behaviour that now applies.
+- Approved by: Project owner
+- Date: 2026-12-07
+- Status: Approved; amends `DCMS_Network_Install_Setup.md` §3.4
+
+### D-076 — Amend D-038: Host stays on, UPS and backup advice, Client unreachable message
+
+- Decision ID: D-076
+- Question: What does the installer assume and tell IT about Host availability, and what does the Client show when the Host cannot be reached?
+- Options considered: Leave availability to the IT summary as written in D-038; or record the availability assumption and add explicit IT-summary wording plus a Client-side message.
+- Approved decision:
+  - The Host PC is assumed to be on for the whole working day, and sleep stays disabled (D-038 already required disabling sleep; this records the availability assumption behind it).
+  - The "Give this to IT" summary adds, in plain words: "The Host PC must stay on and must not sleep."
+  - The same summary recommends a UPS and regular backups.
+  - The Client shows a clear plain-words message when the Host cannot be reached, separate from a wrong-address or version-mismatch failure (this extends the plain-word failure explanations already required by D-037).
+- Amends: D-038. Extends: D-037. D-007 and the rest of D-034 to D-039 are unchanged.
+- Reason: Owner answer 2 on 2026-12-07. On an offline LAN with one Host, a sleeping or switched-off Host looks like a broken system to every Client, so IT must be told plainly and the Client must say so plainly rather than showing a generic error.
+- Impacted files/modules (nothing built): installer "Give this to IT" summary text; Client connect/reachability screen; `reference/PLAN.md` 8.9.4 and 8.9.5; `DCMS_Network_Install_Setup.md` §3.6 and §4.2 still carry the old wording and need a separate documentation correction.
+- Approved by: Project owner
+- Date: 2026-12-07
+- Status: Approved; amends D-038
+
+### D-077 — Host Setup helper tool (language and framework)
+
+- Decision ID: D-077
+- Question: Which language and framework builds the Host Setup helper that the installer runs after file copy, for the steps that are not good fits for an installer script (listing the PC's connections, checking the chosen address belongs to the PC, drive-type and free-space checks, the private-network firewall rule, power settings)?
+- Options considered (nothing built, nothing chosen):
+  - PowerShell + WinForms — present on every supported Windows install, no build toolchain, embeds in the installer as a script plus assembly.
+  - PowerShell + WPF — same availability, richer layout, more XAML to maintain.
+  - C#/.NET WinForms or WPF — a compiled helper, self-contained publish (larger payload), consistent with a signed binary.
+  - No helper: keep the logic in Inno Setup's Pascal Script — avoids a second language but has no practical network-interface or firewall APIs.
+- Approved decision: **None. Not decided.** Owner deferred it on 2026-12-07 (D-040 owner answer 7). Status Open.
+- Constraints for whichever option is chosen: fully offline with no module or runtime download at install time; signed with the same certificate as the installer; never changes the PC's Windows network settings; every check re-runnable by hand after install.
+- Reason: The owner asked for it to be tracked as its own decision instead of being assumed inside D-040.
+- Impacted files/modules (nothing built): `installer/` (new folder, does not exist); `reference/PLAN.md` 8.9.2 and 8.9.4.
+- Approved by: (pending — deferred by the project owner)
+- Date: 2026-12-07
+- Status: Open
