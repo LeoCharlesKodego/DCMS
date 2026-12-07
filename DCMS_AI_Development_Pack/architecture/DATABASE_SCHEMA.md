@@ -135,7 +135,7 @@ Constraint proposal: unique (`document_id`, `sequence_no`). Do not constrain `re
 | `uploaded_by_user_id` | unsigned bigint | FK to user who uploaded the file |
 | `uploaded_at` | timestamp | Upload time |
 
-A version can have multiple files. `storage_key` is unique. Store files on the private local disk outside the public web root; accept PDF, DOCX, XLSX, JPEG, and PNG up to 50 MiB each; do not provide inline previews. Store SHA-256 hashes and force downloads. New versions receive new files; there is no file overwrite or delete operation. File roles/rendition names are not added until a requirement defines them.
+A version can have multiple files. `storage_key` is unique. Store files on the private local disk outside the public web root; accept PDF, DOCX, XLSX, JPEG, and PNG up to 50 MiB each. Preview is served inline through an authorized route for the roles allowed at the document's current stage. PDF and images are served directly; DOCX and XLSX are converted to a temporary PDF by LibreOffice on the Host, and the temporary file is deleted after it is served (D-069 to D-074). Downloads are not provided to any role, except the Process Owner's download fallback while the version is draft or returned_for_revision, and only when editor_provider is none (D-071, D-070). Store SHA-256 hashes for integrity. New versions receive new files; there is no file overwrite or delete operation. File roles/rendition names are not added until a requirement defines them.
 
 ### `audit_events` (document lifecycle and audit evidence)
 
