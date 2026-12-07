@@ -44,7 +44,7 @@ institution, type, category, or unit. Full rules and transitions are in
 | Step | Authority | Permission | Scope |
 |---|---|---|---|
 | Owner: Creation / Revision (submit) | Process Owner | `document.create_revise` | owning unit |
-| Division: Review | Division Head of the owning unit | `document.review.division_head` | owning unit |
+| Division: Review | Reviewer of the owning unit | `document.review.division_head` | owning unit |
 | KMT: Format Review | KMT | `document.submission.verify` | institution |
 | MCC: Approval | Medical Center Chief | `document.master_copy.approve.manual_sop_guideline` | institution |
 | KMT: Registration and Archiving | KMT | `document.release.registered` | institution |

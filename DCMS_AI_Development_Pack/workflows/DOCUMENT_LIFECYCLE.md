@@ -10,7 +10,7 @@ for the authoritative steps, transitions, actors, and rules.
 3. Draft prepared or source file uploaded
 4. KMT assigns the official base code; the document becomes `code_assigned`
 5. **Owner: Creation / Revision** — the Process Owner submits the version
-6. **Division: Review** — the Division Head who owns the document forwards it to
+6. **Division: Review** — the Reviewer who owns the document forwards it to
    KMT, or returns it to the owner with a comment
 7. **KMT: Format Review** — KMT accepts the submitted checks, or returns it for
    correction with a comment

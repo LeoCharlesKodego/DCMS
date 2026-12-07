@@ -13,7 +13,7 @@ ONP DCMS runs one fixed five-step approval chain for every document type. It rep
 | Step | Key | Name shown in the interface | Acting authority | Permission | Scope |
 |---|---|---|---|---|---|
 | 1 | — | Owner: Creation / Revision | Process Owner of the document | `document.create_revise` | owning organizational unit |
-| 2 | `division_head_review` | Division: Review | Division Head of the unit that owns the document | `document.review.division_head` | owning organizational unit |
+| 2 | `division_head_review` | Division: Review | Reviewer of the unit that owns the document | `document.review.division_head` | owning organizational unit |
 | 3 | `kmt_verification` | KMT: Format Review | Knowledge Management Team | `document.submission.verify` | institution |
 | 4 | `mcc_approval` | MCC: Approval | Medical Center Chief | `document.master_copy.approve.manual_sop_guideline` | institution |
 | 5 | `kmt_release` | KMT: Registration and Archiving | Knowledge Management Team | `document.release.registered` | institution |
@@ -40,8 +40,8 @@ Step 1 is the owner's submission action, not a stored workflow step: a submitted
 | # | From | Action / decision | Actor | Reason | To (version status) | Next step |
 |---|---|---|---|---|---|---|
 | 1 | `draft` or `returned_for_revision`, no workflow step | `submit` (lifecycle) | Process Owner | optional | `submitted` | Division: Review |
-| 2 | Division: Review | `reviewed` — button **Forward to KMT** | owning Division Head | optional | `in_review` | KMT: Format Review |
-| 2 | Division: Review | `returned_for_revision` — button **Return to Owner** | owning Division Head | required | `returned_for_revision` | none (step 1) |
+| 2 | Division: Review | `reviewed` — button **Forward to KMT** | owning Reviewer | optional | `in_review` | KMT: Format Review |
+| 2 | Division: Review | `returned_for_revision` — button **Return to Owner** | owning Reviewer | required | `returned_for_revision` | none (step 1) |
 | 3 | KMT: Format Review | `verified` — button **Accepted** | KMT | required when warnings or manual checks are resolved | `ready_for_approval` | MCC: Approval |
 | 3 | KMT: Format Review | `returned_for_revision` — button **Corrections needed** | KMT | required | `returned_for_revision` | none (step 1) |
 | 4 | MCC: Approval | `approved` — button **Approved** | MCC | optional | `approved` | KMT: Registration and Archiving |
@@ -76,7 +76,7 @@ Rules for the table:
 | `draft` | Never submitted, or a new revision being prepared. No Rev label exists yet. |
 | `returned_for_revision` | Returned or rejected; waiting on the owner at step 1. |
 | `submitted` | Pass opened; waiting on Division: Review. |
-| `in_review` | Forwarded by the Division Head; waiting on KMT: Format Review. |
+| `in_review` | Forwarded by the Reviewer; waiting on KMT: Format Review. |
 | `ready_for_approval` | Accepted by KMT; waiting on MCC: Approval. |
 | `approved` | Approved by the MCC; waiting on KMT: Registration and Archiving. |
 | `released` | Registered and archived as the effective controlled version; Rev label, registration timestamp, and registering KMT are recorded. |
