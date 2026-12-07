@@ -15,9 +15,12 @@ type Assignment = {
 type ManagedUser = {
   id: number
   name: string
+  username: string | null
   email: string
   is_active: boolean
   is_system_admin: boolean
+  is_default_admin: boolean
+  has_history: boolean
   role_assignments: Assignment[]
 }
 
@@ -90,11 +93,13 @@ export default function UserAdministration() {
         <div className="panel-heading"><div><h2>Create user account</h2><p>New users sign in with an individual account.</p></div></div>
         <form className="config-form" onSubmit={(event) => submit(event, async (data) => {
           await authRequest('/admin/users', 'POST', {
-            name: value(data, 'name'), email: value(data, 'email'), password: value(data, 'password'),
+            name: value(data, 'name'), username: value(data, 'username') || null,
+            email: value(data, 'email'), password: value(data, 'password'),
             password_confirmation: value(data, 'password_confirmation'),
           })
         })}>
           <label className="auth-label">Full name<input className="auth-input" name="name" required maxLength={255} autoComplete="off" /></label>
+          <label className="auth-label">Username (optional)<input className="auth-input" name="username" maxLength={100} autoComplete="off" spellCheck={false} /></label>
           <label className="auth-label">Email<input className="auth-input" name="email" type="email" required maxLength={255} autoComplete="off" spellCheck={false} /></label>
           <label className="auth-label">Temporary password<input className="auth-input" name="password" type="password" minLength={12} required autoComplete="new-password" aria-describedby="create-user-password-help" /></label>
           <label className="auth-label">Confirm temporary password<input className="auth-input" name="password_confirmation" type="password" minLength={12} required autoComplete="new-password" aria-describedby="create-user-password-help" /></label>
@@ -112,13 +117,15 @@ export default function UserAdministration() {
     <section className="panel user-list-panel">
       <div className="panel-heading"><div><h2>User accounts and work assignments</h2><p>System administrator access is managed separately from document roles.</p></div></div>
       {loading ? <p className="config-loading">Loading accounts…</p> : users.map((user) => <article className="managed-user" key={user.id}>
-        {user.is_system_admin ? <div className="managed-user-heading"><div><strong>{user.name}</strong><span>{user.email} · System administrator</span></div></div> : <form className="managed-user-heading" onSubmit={(event) => submit(event, async (data) => {
+        {user.is_system_admin ? <div className="managed-user-heading"><div><strong>{user.name}</strong><span>{user.email} · {user.is_default_admin ? 'Permanent default administrator (protected)' : 'System administrator'}</span></div></div> : <form className="managed-user-heading" onSubmit={(event) => submit(event, async (data) => {
           await authRequest(`/admin/users/${user.id}`, 'PATCH', {
-            name: value(data, 'name'), email: value(data, 'email'), is_active: data.get('is_active') === 'on',
+            name: value(data, 'name'), username: value(data, 'username') || null,
+            email: value(data, 'email'), is_active: data.get('is_active') === 'on',
           })
         })}>
           <div className="managed-user-fields">
             <label className="auth-label">Full name<input className="auth-input" name="name" required maxLength={255} defaultValue={user.name} /></label>
+            <label className="auth-label">Username<input className="auth-input" name="username" maxLength={100} defaultValue={user.username ?? ''} /></label>
             <label className="auth-label">Email<input className="auth-input" name="email" type="email" required maxLength={255} defaultValue={user.email} /></label>
             <label className="config-checkbox"><input type="checkbox" name="is_active" defaultChecked={user.is_active} /> Account active</label>
           </div>
@@ -159,6 +166,16 @@ export default function UserAdministration() {
             <p className="form-hint" id={`reset-${user.id}-password-help`}>{'At least 12 characters. The user must replace it at next sign-in.'}</p>
             <button className="config-edit" disabled={busy}>{busy ? 'Resetting…' : 'Reset password'}</button>
           </form>
+          <div className="config-row">
+            <div className="config-row-copy"><strong>Delete account</strong><span>{user.has_history ? 'This account has document, workflow or audit history, so it can only be deactivated.' : 'Only an account with no history can be deleted.'}</span></div>
+            <button className="config-edit" type="button" disabled={busy || user.has_history} onClick={async () => {
+              if (!window.confirm(`Delete ${user.name}? This cannot be undone.`)) return
+              setBusy(true); setError(''); setSuccess('')
+              try { await authRequest(`/admin/users/${user.id}`, 'DELETE', {}); await load(); setSuccess('Changes saved.') }
+              catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not delete the account.') }
+              finally { setBusy(false) }
+            }}>Delete account</button>
+          </div>
         </>}
       </article>)}
     </section>

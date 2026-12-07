@@ -59,3 +59,9 @@ For each item, give 2 to 3 realistic options, a short comparison, **one recommen
 
 - The agent proposes. You approve. Only after approval should Phase 8.9 tasks be updated and built.
 - Leanings to compare against what the agent recommends: Inno Setup or WiX for the installer; WinSW or NSSM for services; a WebView2-based shell or Tauri for the Client window; installing MySQL silently from the official package if the licensing question matters to the institution.
+
+5. Preview dependency. The Host also needs LibreOffice (headless, offline)
+   for DOCX/XLSX preview. Compare bundling it in the Host installer vs
+   requiring it as a prerequisite vs silent-installing the official package.
+   State its licensing consequence in plain words. The optional editor module
+   (ONLYOFFICE or other) stays outside the installer.

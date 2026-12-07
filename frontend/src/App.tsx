@@ -10,13 +10,16 @@ import ExternalReferences from './ExternalReferences'
 import OperationalRecords from './OperationalRecords'
 import NotificationCenter from './NotificationCenter'
 import ReportsDashboard from './ReportsDashboard'
+import MyAccount from './MyAccount'
 import './App.css'
 
 type AuthUser = {
   id: number
   name: string
   email: string
+  username?: string | null
   is_system_admin: boolean
+  is_default_admin?: boolean
   must_change_password: boolean
   roles: { name: string; code?: string; work_scope: string; organizational_unit?: string | null }[]
   permissions: string[]
@@ -35,6 +38,7 @@ type PageId =
   | 'reports'
   | 'organization'
   | 'access'
+  | 'account'
   | 'document-configuration'
 
 type NavItem = {
@@ -58,6 +62,7 @@ const mainNavigation: NavItem[] = [
 const adminNavigation: NavItem[] = [
   { id: 'organization', label: 'Institution setup', icon: 'building' },
   { id: 'access', label: 'Users & access', icon: 'users' },
+  { id: 'account', label: 'My account', icon: 'shield' },
   { id: 'document-configuration', label: 'Document types & categories', icon: 'files' },
 ]
 
@@ -73,6 +78,7 @@ const pageTitles: Record<PageId, string> = {
   reports: 'Reports & audit',
   organization: 'Institution setup',
   access: 'Users & access',
+  account: 'My account',
   'document-configuration': 'Document types & categories',
 }
 
@@ -484,7 +490,7 @@ function App() {
             </div>
           </section>
 
-          {activePage === 'registry' && !permissions.has('document.registry.view') ? <section className="panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section> : visibleMainNavigation.some((item) => item.id === activePage) && (activePage === 'registry' || activePage === 'tasks' || activePage === 'workflows') ? <DocumentRegistry view={activePage === 'workflows' ? 'workflows' : activePage === 'tasks' ? 'tasks' : 'registry'} /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'distribution' ? <DistributionInbox /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'migration' ? <DocumentMigration /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'external-references' ? <ExternalReferences /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'records' ? <OperationalRecords /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'reports' ? <ReportsDashboard /> : activePage === 'organization' && authUser.is_system_admin ? <InstitutionConfiguration /> : activePage === 'access' && authUser.is_system_admin ? <UserAdministration /> : activePage === 'document-configuration' && authUser.is_system_admin ? <DocumentConfiguration /> : activePage === 'overview' ? (
+          {activePage === 'registry' && !permissions.has('document.registry.view') ? <section className="panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section> : visibleMainNavigation.some((item) => item.id === activePage) && (activePage === 'registry' || activePage === 'tasks' || activePage === 'workflows') ? <DocumentRegistry view={activePage === 'workflows' ? 'workflows' : activePage === 'tasks' ? 'tasks' : 'registry'} /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'distribution' ? <DistributionInbox /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'migration' ? <DocumentMigration /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'external-references' ? <ExternalReferences /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'records' ? <OperationalRecords /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'reports' ? <ReportsDashboard /> : activePage === 'organization' && authUser.is_system_admin ? <InstitutionConfiguration /> : activePage === 'access' && authUser.is_system_admin ? <UserAdministration /> : activePage === 'account' && authUser.is_system_admin ? <MyAccount user={authUser} onUpdated={(updated) => setAuthUser((current) => current ? { ...current, name: updated.name, username: updated.username, email: updated.email } : current)} /> : activePage === 'document-configuration' && authUser.is_system_admin ? <DocumentConfiguration /> : activePage === 'overview' ? (
             <>
               <section className="summary-strip" aria-labelledby="summary-strip-heading" aria-busy={dashboardState === 'loading'}>
                 <h2 className="sr-only" id="summary-strip-heading">Summary for your role</h2>

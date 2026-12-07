@@ -272,6 +272,13 @@ class DocumentWorkflowService
                 'self_action' => $isSelfAction,
             ]);
 
+            if (trim((string) $comment) !== '') {
+                $this->audit->record('document', $document->id, $document, $actor, 'document.commented', $stepKey, $decisionType, $comment, [
+                    'step_key' => $stepKey,
+                    'decision_type' => $decisionType,
+                ]);
+            }
+
             $previousStatus = $locked->status;
 
             // A return and an MCC rejection both send the version back to its owner

@@ -5,7 +5,8 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
-    allowedHosts: ['syntonic-apophonic-leonidas.ngrok-free.dev'],
+    // Local development hosts (localhost and loopback).
+    allowedHosts: ['localhost', '127.0.0.1'],
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',

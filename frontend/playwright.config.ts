@@ -18,15 +18,17 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'bash ../backend/scripts/dev-local.sh --serve-only',
+      // Playwright's own database only. Reusing a developer's server would make
+      // the suite depend on database/local-dev.sqlite, so start a fresh one.
+      command: 'bash ../backend/scripts/dev-local.sh --e2e-serve',
       url: 'http://127.0.0.1:8000/api/health',
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
     {
       command: 'npm run dev -- --host 127.0.0.1 --port 5173 --strictPort',
       url: 'http://127.0.0.1:5173',
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 60_000,
     },
   ],

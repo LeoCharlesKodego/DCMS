@@ -85,7 +85,7 @@ class DocumentLifecycleService
             return 'KMT must assign an official code before this version can be submitted.';
         }
         if ($version->status === 'submitted') {
-            return 'Awaiting Division: Review by the Division Head who owns this document.';
+            return 'Awaiting Reviewer: Review by the Reviewer who owns this document.';
         }
         if ($version->status === 'in_review') {
             return 'Awaiting KMT: Format Review.';

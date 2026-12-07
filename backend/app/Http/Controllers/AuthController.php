@@ -67,11 +67,37 @@ class AuthController extends Controller
         return response()->json(['status' => 'ok']);
     }
 
+    public function updateAccount(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'username' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/', 'unique:users,username,'.$user->id],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
+        ]);
+
+        $user->forceFill([
+            'name' => trim($data['name']),
+            'username' => ($data['username'] ?? null) ? mb_strtolower(trim($data['username'])) : null,
+            'email' => mb_strtolower(trim($data['email'])),
+        ])->save();
+
+        app(\App\Services\AccountAuditLogger::class)->record(
+            $user,
+            $user,
+            'account_updated',
+            'Account holder changed name, username or email.',
+        );
+
+        return response()->json(['user' => $this->userPayload($user->fresh())]);
+    }
+
     public function changePassword(Request $request): JsonResponse
     {
         $data = $request->validate([
             'current_password' => ['required', 'current_password:web'],
-            'password' => ['required', 'confirmed', Password::min(12)],
+            // The replacement may not be the temporary password just used.
+            'password' => ['required', 'confirmed', 'different:current_password', Password::min(12)],
         ]);
 
         $user = $request->user();
@@ -82,6 +108,13 @@ class AuthController extends Controller
         ])->save();
 
         $request->session()->regenerate();
+
+        app(\App\Services\AccountAuditLogger::class)->record(
+            $user,
+            $user,
+            'account_password_changed',
+            'Credential replaced by the account holder.',
+        );
 
         return response()->json(['user' => $this->userPayload($user->fresh())]);
     }
@@ -135,8 +168,10 @@ class AuthController extends Controller
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'username' => $user->username,
             'email' => $user->email,
             'is_system_admin' => $user->is_system_admin,
+            'is_default_admin' => $user->is_default_admin,
             'must_change_password' => $user->must_change_password,
             'roles' => $assignments->map(fn ($assignment) => [
                 'name' => $assignment->role->name,

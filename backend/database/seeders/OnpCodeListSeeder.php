@@ -34,6 +34,9 @@ class OnpCodeListSeeder extends Seeder
             foreach ($rows as $row) {
                 if ($row['component_type'] === 'service') {
                     $sourceKeys[] = $row['source_key'];
+                    // Services have no parent column; the parsed row still carries
+                    // the key, and the table no longer has that column.
+                    unset($row['parent_service_code']);
                     DocumentCodeComponent::query()->updateOrCreate(
                         ['source_key' => $row['source_key']],
                         $row + ['parent_service_id' => null],

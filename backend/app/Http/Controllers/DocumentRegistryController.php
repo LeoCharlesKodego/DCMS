@@ -207,6 +207,9 @@ class DocumentRegistryController extends Controller
                 'status' => $version->status,
                 'change_summary' => $version->change_summary,
                 'created_at' => $version->created_at?->toISOString(),
+                // Only the document Owner may save an edited replacement, and only
+                // while the version is Drafting or Returned.
+                'can_edit' => app(\App\Services\DocumentPermissionPolicy::class)->canEdit($viewer, $version),
                 'available_actions' => app(DocumentLifecycleService::class)->availableActions($version, $viewer),
                 'lifecycle_note' => app(DocumentLifecycleService::class)->statusNote($version),
                 'workflow' => $workflow->stateFor($version, $viewer),

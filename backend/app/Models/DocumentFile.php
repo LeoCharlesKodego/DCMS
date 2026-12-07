@@ -9,12 +9,12 @@ class DocumentFile extends Model
 {
     protected $fillable = [
         'document_version_id', 'original_filename', 'storage_key', 'media_type', 'byte_size',
-        'sha256', 'uploaded_by_user_id', 'uploaded_at', 'is_current',
+        'sha256', 'uploaded_by_user_id', 'uploaded_at', 'is_current', 'is_original',
     ];
 
     protected function casts(): array
     {
-        return ['uploaded_at' => 'datetime', 'is_current' => 'boolean'];
+        return ['uploaded_at' => 'datetime', 'is_current' => 'boolean', 'is_original' => 'boolean'];
     }
 
     public function version(): BelongsTo

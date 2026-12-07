@@ -127,7 +127,7 @@ export default function DistributionInbox() {
                 <td className="is-date">{item.due_at ? <time dateTime={item.due_at} title={formatDateTime(item.due_at)}>{formatDate(item.due_at)}</time> : '—'}</td>
                 <td>
                   {item.files.length === 0 ? <span className="distribution-none">No files attached</span> : <div className="distribution-files">
-                    {item.files.map((file) => <a key={file.id} href={`/api/document-files/${file.id}/download`}>
+                    {item.files.map((file) => <a key={file.id} href={`/api/document-files/${file.id}/preview`} target="_blank" rel="noopener noreferrer">
                       {file.original_filename}
                       <small>{(file.byte_size / 1048576).toFixed(2)} MiB · SHA-256 {file.sha256}</small>
                     </a>)}

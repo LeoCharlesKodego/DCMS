@@ -32,5 +32,10 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- The preview converter must be unavailable in tests; the tests that
+             need one inject a fake. This keeps the suite independent of the host. -->
+        <env name="DOCUMENT_PREVIEW_LIBREOFFICE_PATH" value="" force="true"/>
+        <env name="DOCUMENT_PREVIEW_LIBREOFFICE_PROFILE" value="" force="true"/>
+        <env name="DOCUMENT_PREVIEW_TEMP_PATH" value="" force="true"/>
     </php>
 </phpunit>

@@ -30,3 +30,9 @@ Homestead.yaml
 Thumbs.db
 .env.dev-local
 .env.ngrok
+
+.env.ngrok.bak
+.env.ngrok.bak-*
+
+# Local development tools and PHP runtime
+/.local-tools/

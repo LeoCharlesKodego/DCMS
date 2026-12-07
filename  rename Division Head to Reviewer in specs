@@ -1,0 +1,72 @@
+[1mdiff --git a/DCMS_AI_Development_Pack/architecture/DATABASE_SCHEMA.md b/DCMS_AI_Development_Pack/architecture/DATABASE_SCHEMA.md[m
+[1mindex 77b24fe..78cacec 100644[m
+[1m--- a/DCMS_AI_Development_Pack/architecture/DATABASE_SCHEMA.md[m
+[1m+++ b/DCMS_AI_Development_Pack/architecture/DATABASE_SCHEMA.md[m
+[36m@@ -135,7 +135,7 @@[m [mConstraint proposal: unique (`document_id`, `sequence_no`). Do not constrain `re[m
+ | `uploaded_by_user_id` | unsigned bigint | FK to user who uploaded the file |[m
+ | `uploaded_at` | timestamp | Upload time |[m
+ [m
+[31m-A version can have multiple files. `storage_key` is unique. Store files on the private local disk outside the public web root; accept PDF, DOCX, XLSX, JPEG, and PNG up to 50 MiB each; do not provide inline previews. Store SHA-256 hashes and force downloads. New versions receive new files; there is no file overwrite or delete operation. File roles/rendition names are not added until a requirement defines them.[m
+[32m+[m[32mA version can have multiple files. `storage_key` is unique. Store files on the private local disk outside the public web root; accept PDF, DOCX, XLSX, JPEG, and PNG up to 50 MiB each. Preview is served inline through an authorized route for the roles allowed at the document's current stage (PDF now; DOCX pending the tooling decision in Prompt 3); no role may download or export a document file (D-056). Store SHA-256 hashes for integrity; downloads are not provided. New versions receive new files; there is no file overwrite or delete operation. File roles/rendition names are not added until a requirement defines them.[m
+ [m
+ ### `audit_events` (document lifecycle and audit evidence)[m
+ [m
+[1mdiff --git a/DCMS_AI_Development_Pack/specifications/ROLES_AND_PERMISSIONS.md b/DCMS_AI_Development_Pack/specifications/ROLES_AND_PERMISSIONS.md[m
+[1mindex 36bbf4c..b13ad0e 100644[m
+[1m--- a/DCMS_AI_Development_Pack/specifications/ROLES_AND_PERMISSIONS.md[m
+[1m+++ b/DCMS_AI_Development_Pack/specifications/ROLES_AND_PERMISSIONS.md[m
+[36m@@ -44,7 +44,7 @@[m [minstitution, type, category, or unit. Full rules and transitions are in[m
+ | Step | Authority | Permission | Scope |[m
+ |---|---|---|---|[m
+ | Owner: Creation / Revision (submit) | Process Owner | `document.create_revise` | owning unit |[m
+[31m-| Division: Review | Division Head of the owning unit | `document.review.division_head` | owning unit |[m
+[32m+[m[32m| Division: Review | Reviewer of the owning unit | `document.review.division_head` | owning unit |[m
+ | KMT: Format Review | KMT | `document.submission.verify` | institution |[m
+ | MCC: Approval | Medical Center Chief | `document.master_copy.approve.manual_sop_guideline` | institution |[m
+ | KMT: Registration and Archiving | KMT | `document.release.registered` | institution |[m
+[1mdiff --git a/DCMS_AI_Development_Pack/specifications/SPEC.md b/DCMS_AI_Development_Pack/specifications/SPEC.md[m
+[1mindex e47f337..585a2d1 100644[m
+[1m--- a/DCMS_AI_Development_Pack/specifications/SPEC.md[m
+[1m+++ b/DCMS_AI_Development_Pack/specifications/SPEC.md[m
+[36m@@ -13,7 +13,7 @@[m [mONP DCMS runs one fixed five-step approval chain for every document type. It rep[m
+ | Step | Key | Name shown in the interface | Acting authority | Permission | Scope |[m
+ |---|---|---|---|---|---|[m
+ | 1 | — | Owner: Creation / Revision | Process Owner of the document | `document.create_revise` | owning organizational unit |[m
+[31m-| 2 | `division_head_review` | Division: Review | Division Head of the unit that owns the document | `document.review.division_head` | owning organizational unit |[m
+[32m+[m[32m| 2 | `division_head_review` | Division: Review | Reviewer of the unit that owns the document | `document.review.division_head` | owning organizational unit |[m
+ | 3 | `kmt_verification` | KMT: Format Review | Knowledge Management Team | `document.submission.verify` | institution |[m
+ | 4 | `mcc_approval` | MCC: Approval | Medical Center Chief | `document.master_copy.approve.manual_sop_guideline` | institution |[m
+ | 5 | `kmt_release` | KMT: Registration and Archiving | Knowledge Management Team | `document.release.registered` | institution |[m
+[36m@@ -40,8 +40,8 @@[m [mStep 1 is the owner's submission action, not a stored workflow step: a submitted[m
+ | # | From | Action / decision | Actor | Reason | To (version status) | Next step |[m
+ |---|---|---|---|---|---|---|[m
+ | 1 | `draft` or `returned_for_revision`, no workflow step | `submit` (lifecycle) | Process Owner | optional | `submitted` | Division: Review |[m
+[31m-| 2 | Division: Review | `reviewed` — button **Forward to KMT** | owning Division Head | optional | `in_review` | KMT: Format Review |[m
+[31m-| 2 | Division: Review | `returned_for_revision` — button **Return to Owner** | owning Division Head | required | `returned_for_revision` | none (step 1) |[m
+[32m+[m[32m| 2 | Division: Review | `reviewed` — button **Forward to KMT** | owning Reviewer | optional | `in_review` | KMT: Format Review |[m
+[32m+[m[32m| 2 | Division: Review | `returned_for_revision` — button **Return to Owner** | owning Reviewer | required | `returned_for_revision` | none (step 1) |[m
+ | 3 | KMT: Format Review | `verified` — button **Accepted** | KMT | required when warnings or manual checks are resolved | `ready_for_approval` | MCC: Approval |[m
+ | 3 | KMT: Format Review | `returned_for_revision` — button **Corrections needed** | KMT | required | `returned_for_revision` | none (step 1) |[m
+ | 4 | MCC: Approval | `approved` — button **Approved** | MCC | optional | `approved` | KMT: Registration and Archiving |[m
+[36m@@ -76,7 +76,7 @@[m [mRules for the table:[m
+ | `draft` | Never submitted, or a new revision being prepared. No Rev label exists yet. |[m
+ | `returned_for_revision` | Returned or rejected; waiting on the owner at step 1. |[m
+ | `submitted` | Pass opened; waiting on Division: Review. |[m
+[31m-| `in_review` | Forwarded by the Division Head; waiting on KMT: Format Review. |[m
+[32m+[m[32m| `in_review` | Forwarded by the Reviewer; waiting on KMT: Format Review. |[m
+ | `ready_for_approval` | Accepted by KMT; waiting on MCC: Approval. |[m
+ | `approved` | Approved by the MCC; waiting on KMT: Registration and Archiving. |[m
+ | `released` | Registered and archived as the effective controlled version; Rev label, registration timestamp, and registering KMT are recorded. |[m
+[1mdiff --git a/DCMS_AI_Development_Pack/workflows/DOCUMENT_LIFECYCLE.md b/DCMS_AI_Development_Pack/workflows/DOCUMENT_LIFECYCLE.md[m
+[1mindex a830b12..5920013 100644[m
+[1m--- a/DCMS_AI_Development_Pack/workflows/DOCUMENT_LIFECYCLE.md[m
+[1m+++ b/DCMS_AI_Development_Pack/workflows/DOCUMENT_LIFECYCLE.md[m
+[36m@@ -10,7 +10,7 @@[m [mfor the authoritative steps, transitions, actors, and rules.[m
+ 3. Draft prepared or source file uploaded[m
+ 4. KMT assigns the official base code; the document becomes `code_assigned`[m
+ 5. **Owner: Creation / Revision** — the Process Owner submits the version[m
+[31m-6. **Division: Review** — the Division Head who owns the document forwards it to[m
+[32m+[m[32m6. **Division: Review** — the Reviewer who owns the document forwards it to[m
+    KMT, or returns it to the owner with a comment[m
+ 7. **KMT: Format Review** — KMT accepts the submitted checks, or returns it for[m
+    correction with a comment[m

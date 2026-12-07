@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const frontend = resolve(here, '..')
 
-const prepare = spawnSync('bash', [resolve(frontend, '../backend/scripts/dev-local.sh'), '--prepare-only'], {
+const prepare = spawnSync('bash', [resolve(frontend, '../backend/scripts/dev-local.sh'), '--e2e-prepare'], {
   stdio: 'inherit',
 })
 if (prepare.status !== 0) process.exit(prepare.status ?? 1)

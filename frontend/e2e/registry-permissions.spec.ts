@@ -3,9 +3,9 @@ import { localCredentials, seedSampleDocuments } from './support/credentials'
 import { signIn, watchConsole } from './support/session'
 
 // Real-data coverage for two access rules: the register is only offered to accounts
-// with document-control scope, and the replace-files form follows the backend rule
-// (Process Owner of the owning unit, version draft or returned). The sample accounts
-// come from Database\Seeders\LocalPhase8DemoSeeder.
+// with document-control scope, and the save-edit upload form follows the backend rule
+// (the document Owner only, version draft or returned). The sample accounts come from
+// Database\Seeders\LocalPhase8DemoSeeder.
 //
 // One case mocks a 403 response to reach the screen state directly; the API itself is
 // not mocked anywhere else.
@@ -13,6 +13,8 @@ import { signIn, watchConsole } from './support/session'
 const SAMPLE_PASSWORD = 'LocalDemo!2026'
 const STAFF = 'staff.recipient@example.test'
 const KMT = 'kmt@example.test'
+const OWNER = 'process.owner@example.test'
+const REVIEWER = 'division.head@example.test'
 
 const PDF = Buffer.from(
   '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n' +
@@ -99,29 +101,28 @@ test('reaching the register without access shows a plain state, not an error', a
   expect(password).toBeTruthy()
 })
 
-test('the owning Process Owner can replace a returned version and a non-owner cannot', async ({ page }) => {
+test('the document Owner can save an edited file and a non-owner cannot', async ({ page }) => {
   test.setTimeout(180_000)
   const problems = watchConsole(page)
-  const { email, password } = localCredentials()
 
-  // Owner: the disposable local account holds a Process Owner scope for the sample unit.
-  await signInAs(page, email, password)
+  // Owner: the sample documents are owned by this Process Owner account.
+  await signInAs(page, OWNER, SAMPLE_PASSWORD)
   await openRegistry(page)
   let detail = await openDetails(page, 'Sample — Returned procedure')
-  const replaceForm = detail.locator('details.version-upload').filter({ hasText: 'Replace current files and rerun checks' }).first()
-  await expect(replaceForm).toBeVisible()
+  const editForm = detail.locator('details.version-upload').filter({ hasText: 'Upload edited files and rerun checks' }).first()
+  await expect(editForm).toBeVisible()
 
-  await replaceForm.locator('summary').click()
-  await replaceForm.locator('input[type="file"]').setInputFiles(upload)
-  await replaceForm.getByRole('button', { name: 'Replace current file set' }).click()
-  await expect(page.getByRole('status')).toContainText('Replacement files saved for Pending registration')
+  await editForm.locator('summary').click()
+  await editForm.locator('input[type="file"]').setInputFiles(upload)
+  await editForm.getByRole('button', { name: 'Save edited files' }).click()
+  await expect(page.getByRole('status')).toContainText('Edited files saved for Pending registration')
   await expect(page.getByRole('alert')).toHaveCount(0)
 
-  // Non-owner: a KMT account can see the register but has no Process Owner scope.
+  // Non-owner: a KMT account can see the register but never owns the sample document.
   await signInAs(page, KMT)
   await openRegistry(page)
   detail = await openDetails(page, 'Sample — Returned procedure')
-  await expect(detail.locator('details.version-upload').filter({ hasText: 'Replace current files and rerun checks' })).toHaveCount(0)
+  await expect(detail.locator('details.version-upload').filter({ hasText: 'Upload edited files and rerun checks' })).toHaveCount(0)
 
   // The backend still refuses the same request from that account.
   const csrf = await page.request.get('/api/auth/csrf-cookie')
@@ -141,4 +142,36 @@ test('the owning Process Owner can replace a returned version and a non-owner ca
   expect(response.status(), await response.text()).toBe(403)
 
   expect(problems).toEqual([])
+})
+
+test('the edit context is requested and the download block follows the Owner rule', async ({ page }) => {
+  test.setTimeout(180_000)
+
+  // Owner on a draft: opening the preview asks for the context, then shows the
+  // uncontrolled-copy download block.
+  await signInAs(page, OWNER, SAMPLE_PASSWORD)
+  await openRegistry(page)
+  const draft = await openDetails(page, 'Sample — Draft procedure')
+  const contextRequest = page.waitForResponse((response) => response.url().includes('/context') && response.request().method() === 'GET')
+  await draft.locator('button.text-button').first().click()
+  const dialog = page.getByRole('dialog', { name: 'Document preview' })
+  await expect(dialog).toBeVisible()
+  expect((await contextRequest).status()).toBe(200)
+  await expect(dialog.getByRole('button', { name: 'Download to edit' })).toBeVisible()
+  await expect(dialog.getByText('Uncontrolled copy: only the file you upload back into DCMS is official.')).toBeVisible()
+  // The sample files are PDFs, so the DOCX-only fonts line stays hidden.
+  await expect(dialog.getByText(/Fonts in this document:/)).toHaveCount(0)
+
+  // Reviewer: the same preview opens on a released file, but the API refuses the
+  // context, so the download block is absent.
+  const reviewerProblems = watchConsole(page, { ignoreStatuses: [403] })
+  await signInAs(page, REVIEWER, SAMPLE_PASSWORD)
+  await openRegistry(page)
+  const released = await openDetails(page, 'Sample — Released procedure')
+  const refusedContext = page.waitForResponse((response) => response.url().includes('/context'))
+  await released.locator('button.text-button').first().click()
+  await expect(page.getByRole('dialog', { name: 'Document preview' })).toBeVisible()
+  expect((await refusedContext).status()).toBe(403)
+  await expect(page.getByRole('button', { name: 'Download to edit' })).toHaveCount(0)
+  expect(reviewerProblems).toEqual([])
 })

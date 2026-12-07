@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Document;
+use App\Models\DocumentEditSnapshot;
 use App\Models\DocumentFile;
 use App\Models\DocumentVersion;
 use App\Models\User;
@@ -80,6 +81,7 @@ class DocumentVersionStorageService
                         'sha256' => $storedSha256,
                         'uploaded_by_user_id' => $actor->id,
                         'uploaded_at' => now(),
+                        'is_original' => true,
                     ]);
                     $this->validation->validate($fileRecord, $actor);
                     $audit->record('document_file', $fileRecord->id, $lockedDocument, $actor, 'file.uploaded', null, null, null, [
@@ -118,13 +120,13 @@ class DocumentVersionStorageService
             return DB::transaction(function () use ($version, $actor, $files, $audit, &$storedKeys): DocumentVersion {
                 $locked = DocumentVersion::query()->whereKey($version->id)->lockForUpdate()->firstOrFail();
                 $document = Document::query()->whereKey($locked->document_id)->lockForUpdate()->firstOrFail();
-                $canReplaceInReview = $this->authorization !== null
-                    && $this->authorization->allows($actor, 'document.review.division_head', (int) $document->owning_unit_id);
+                // Owner-only at the storage layer too: no caller may replace files
+                // on an in-review version, not even the Reviewer.
                 abort_unless(
-                    in_array($locked->status, ['draft', 'returned_for_revision'], true)
-                        || ($locked->status === 'in_review' && $canReplaceInReview),
+                    (int) $document->owner_user_id === (int) $actor->id
+                        && in_array($locked->status, ['draft', 'returned_for_revision'], true),
                     409,
-                    'Only a draft or returned version may replace its current files.',
+                    'Only the document Owner may replace files, and only while the version is a draft or returned.',
                 );
                 $newFiles = [];
                 foreach ($files as $upload) {
@@ -144,12 +146,23 @@ class DocumentVersionStorageService
                         'storage_key' => $storageKey, 'media_type' => $upload->getMimeType() ?: 'application/octet-stream',
                         'byte_size' => $upload->getSize(), 'sha256' => $storedHash,
                         'uploaded_by_user_id' => $actor->id, 'uploaded_at' => now(), 'is_current' => true,
+                        'is_original' => false,
                     ]);
                 }
                 $locked->files()->where('is_current', true)->whereNotIn('id', collect($newFiles)->pluck('id'))->update(['is_current' => false]);
                 foreach ($newFiles as $file) {
                     $this->validation->validate($file, $actor);
-                    $audit->record('document_file', $file->id, $document, $actor, 'file.replaced', null, null, null, ['sha256' => $file->sha256, 'replaces_current_file_set' => true]);
+                    DocumentEditSnapshot::query()->create([
+                        'document_id' => $document->id,
+                        'document_version_id' => $locked->id,
+                        'document_file_id' => $file->id,
+                        'saved_by_user_id' => $actor->id,
+                        'storage_key' => $file->storage_key,
+                        'media_type' => $file->media_type,
+                        'byte_size' => $file->byte_size,
+                        'sha256' => $file->sha256,
+                        'saved_at' => now(),
+                    ]);
                 }
                 return $locked->refresh()->load('files');
             });
@@ -166,11 +179,22 @@ class DocumentVersionStorageService
         $storedSha256 = hash_file('sha256', Storage::disk('local')->path($file->storage_key));
         abort_unless($storedSha256 !== false && hash_equals($file->sha256, $storedSha256), 500, 'The stored document file failed its integrity check.');
 
-        return Storage::disk('local')->download(
-            $file->storage_key,
+        // Serve the file as an attachment. On a real disk the response streams
+        // the file from storage_path('app'); Storage::fake has no filesystem,
+        // so the test body is empty and the test must read from the fake disk.
+        $filePath = Storage::disk('local')->path($file->storage_key);
+        return response()->download(
+            $filePath,
             $this->safeOriginalFilename($file->original_filename),
             ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff'],
+            'attachment'
         );
+    }
+
+    /** Absolute path of the stored file on the local disk. */
+    public function localPath(DocumentFile $file): string
+    {
+        return Storage::disk('local')->path($file->storage_key);
     }
 
     private function safeOriginalFilename(string $filename): string

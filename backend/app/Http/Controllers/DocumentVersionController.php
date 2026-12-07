@@ -7,24 +7,88 @@ use App\Models\DocumentFile;
 use App\Models\DocumentVersion;
 use App\Models\SubmissionValidationRun;
 use App\Services\AuthorizationService;
+use App\Services\DocumentPermissionPolicy;
 use App\Services\DocumentVersionStorageService;
 use App\Services\DocumentAuditService;
+use App\Services\DocumentPreviewService;
+use Illuminate\Support\Facades\Storage;
 use App\Services\DocumentDistributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class DocumentVersionController extends Controller
 {
-    public function replaceFiles(Request $request, Document $document, DocumentVersion $documentVersion, AuthorizationService $authorization, DocumentVersionStorageService $storage, DocumentAuditService $audit): JsonResponse
+    public function replaceFiles(Request $request, Document $document, DocumentVersion $documentVersion, DocumentPermissionPolicy $policy, DocumentVersionStorageService $storage, DocumentAuditService $audit): JsonResponse
     {
         abort_unless((int) $documentVersion->document_id === (int) $document->id, 404);
-        abort_unless($authorization->allows($request->user(), 'document.create_revise', $document->owning_unit_id), 403, 'Your active Process Owner assignment does not include this document unit.');
+        abort_unless($policy->canEdit($request->user(), $documentVersion), 403, 'You may not edit this document.');
         $request->validate([
             'files' => ['required', 'array', 'min:1'],
             'files.*' => ['required', 'file', 'mimes:pdf,docx,xlsx,jpg,jpeg,png', 'extensions:pdf,docx,xlsx,jpg,jpeg,png', 'max:'.config('app.upload_max_kb', 51200)],
         ]);
         $version = $storage->replaceCurrentFiles($documentVersion, $request->user(), $request->file('files', []), $audit);
+        $audit->record('document_version', $version->id, $document, $request->user(), 'version.edited', $version->status, $version->status, null, [
+            'files_count' => count($request->file('files', [])),
+            'save_edit' => false,
+        ]);
         return response()->json(['data' => $this->versionPayload($version)]);
+    }
+
+    public function saveEdit(Request $request, Document $document, DocumentVersion $documentVersion, DocumentPermissionPolicy $policy, DocumentVersionStorageService $storage, DocumentAuditService $audit): JsonResponse
+    {
+        abort_unless((int) $documentVersion->document_id === (int) $document->id, 404);
+        abort_unless($policy->canEdit($request->user(), $documentVersion), 403, 'You may not edit this document.');
+        $request->validate([
+            'files' => ['required', 'array', 'min:1'],
+            'files.*' => ['required', 'file', 'mimes:pdf,docx,xlsx,jpg,jpeg,png', 'extensions:pdf,docx,xlsx,jpg,jpeg,png', 'max:'.config('app.upload_max_kb', 51200)],
+        ]);
+        $version = $storage->replaceCurrentFiles($documentVersion, $request->user(), $request->file('files', []), $audit);
+        $audit->record('document_version', $version->id, $document, $request->user(), 'version.edited', $version->status, $version->status, null, [
+            'files_count' => count($request->file('files', [])),
+            'save_edit' => true,
+        ]);
+        return response()->json(['data' => $this->versionPayload($version)]);
+    }
+
+    public function preview(Request $request, DocumentFile $documentFile, DocumentPermissionPolicy $policy, DocumentAuditService $audit, DocumentVersionStorageService $storage, DocumentPreviewService $previewService): mixed
+    {
+        $version = $documentFile->version()->with('document')->firstOrFail();
+        $document = $version->document;
+        abort_unless($policy->canView($request->user(), $version), 403, 'You may not preview this document.');
+
+        $mediaType = strtolower((string) $documentFile->media_type);
+        $previewable = in_array($mediaType, ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'], true);
+
+        if ($mediaType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            || $mediaType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+            // DOCX or XLSX -> convert with LibreOffice and serve the PDF.
+            return $previewService->serveConvertedPdf($documentFile, $version, $document);
+        }
+
+        if (! $previewable) {
+            return response()->json(['message' => 'Preview not available yet.'], 415);
+        }
+
+        abort_unless(Storage::disk('local')->exists($documentFile->storage_key), 404, 'The stored document file is missing.');
+        $storedSha256 = hash_file('sha256', Storage::disk('local')->path($documentFile->storage_key));
+        abort_unless($storedSha256 !== false && hash_equals($documentFile->sha256, $storedSha256), 500, 'The stored document file failed its integrity check.');
+
+        $audit->record('document', $document->id, $document, $request->user(), 'document.viewed', null, null, null, [
+            'document_version_id' => (int) $version->id,
+            'document_file_id' => (int) $documentFile->id,
+            'media_type' => $documentFile->media_type,
+        ]);
+
+        $safeName = str_replace('"', '', $documentFile->original_filename);
+
+        return response()->file(
+            Storage::disk('local')->path($documentFile->storage_key),
+            [
+                'Content-Type' => $documentFile->media_type ?: 'application/octet-stream',
+                'Content-Disposition' => 'inline; filename="'.$safeName.'"',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+        );
     }
 
     public function store(Request $request, Document $document, AuthorizationService $authorization, DocumentVersionStorageService $storage, DocumentAuditService $audit): JsonResponse

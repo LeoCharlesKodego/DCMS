@@ -95,7 +95,7 @@ class LocalPhase8DemoSeeder extends Seeder
             'process.owner@example.test' => ['Sample Process Owner', 'PROCESS_OWNER', $unitId],
             'kmt@example.test' => ['Sample KMT', 'KMT', null],
             'kmt.release@example.test' => ['Sample KMT Release Officer', 'KMT', null],
-            'division.head@example.test' => ['Sample Division Head', 'DIVISION_HEAD', $unitId],
+            'division.head@example.test' => ['Sample Reviewer', 'DIVISION_HEAD', $unitId],
             'mcc@example.test' => ['Sample MCC', 'MCC', null],
             'rmic@example.test' => ['Sample RMIC', 'RMIC', null],
         ];

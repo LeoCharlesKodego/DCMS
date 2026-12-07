@@ -71,6 +71,7 @@ class InstitutionConfigurationController extends Controller
         ]);
         $this->validateParent($data['parent_id'] ?? null);
         $unit = OrganizationalUnit::query()->create($data + ['is_active' => true]);
+        $this->auditUnitChange($request, $unit, 'unit.created');
 
         return response()->json(['data' => $this->unitPayload($unit->load('parent:id,name'))], 201);
     }
@@ -94,6 +95,7 @@ class InstitutionConfigurationController extends Controller
         }
 
         $organizationalUnit->update($data);
+        $this->auditUnitChange($request, $organizationalUnit, 'unit.updated');
 
         return response()->json(['data' => $this->unitPayload($organizationalUnit->refresh()->load('parent:id,name'))]);
     }
@@ -101,6 +103,28 @@ class InstitutionConfigurationController extends Controller
     private function authorizeAdmin(Request $request): void
     {
         abort_unless($request->user()?->is_system_admin, 403, 'System administrator access is required.');
+    }
+
+    /** Unit changes have no target user, so the unit is named in the audit metadata. */
+    private function auditUnitChange(Request $request, OrganizationalUnit $unit, string $eventType): void
+    {
+        \Illuminate\Support\Facades\DB::table('audit_events')->insert([
+            'target_type' => 'organizational_unit',
+            'target_id' => $unit->id,
+            'document_id' => null,
+            'actor_user_id' => $request->user()->id,
+            'event_type' => $eventType,
+            'from_state' => null,
+            'to_state' => null,
+            'occurred_at' => now(),
+            'reason' => null,
+            'metadata' => json_encode([
+                'name' => $unit->name,
+                'unit_type' => $unit->unit_type,
+                'parent_id' => $unit->parent_id,
+                'is_active' => $unit->is_active,
+            ]),
+        ]);
     }
 
     private function validateParent(?int $parentId, ?OrganizationalUnit $unit = null): void

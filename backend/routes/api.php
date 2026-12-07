@@ -10,6 +10,7 @@ use App\Http\Controllers\DocumentVersionController;
 use App\Http\Controllers\DocumentLifecycleController;
 use App\Http\Controllers\DocumentWorkflowController;
 use App\Http\Controllers\DocumentDistributionController;
+use App\Http\Controllers\DocumentFileDownloadController;
 use App\Http\Controllers\DocumentMigrationController;
 use App\Http\Controllers\ExternalReferenceController;
 use App\Http\Controllers\OperationalRecordsController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\Phase4BSettingsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Middleware\EnsureActiveAccount;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureSystemAdministrator;
 use App\Http\Middleware\EnsureRolePermission;
 
@@ -32,8 +34,9 @@ Route::middleware('web')->group(function () {
     Route::get('/auth/csrf-cookie', [AuthController::class, 'csrfCookie']);
     Route::post('/auth/login', [AuthController::class, 'login']);
 
-    Route::middleware(['auth:web', 'auth.session', EnsureActiveAccount::class])->group(function () {
+    Route::middleware(['auth:web', 'auth.session', EnsureActiveAccount::class, EnsurePasswordChanged::class])->group(function () {
         Route::get('/auth/user', [AuthController::class, 'user']);
+        Route::patch('/auth/account', [AuthController::class, 'updateAccount']);
         Route::get('/dashboard', [DashboardController::class, 'show']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/password', [AuthController::class, 'changePassword']);
@@ -48,6 +51,7 @@ Route::middleware('web')->group(function () {
             Route::patch('/admin/organizational-units/{organizationalUnit}', [InstitutionConfigurationController::class, 'updateUnit']);
             Route::post('/admin/users', [UserAdministrationController::class, 'storeUser']);
             Route::patch('/admin/users/{user}', [UserAdministrationController::class, 'updateUser']);
+            Route::delete('/admin/users/{user}', [UserAdministrationController::class, 'destroy']);
             Route::post('/admin/users/{user}/role-assignments', [UserAdministrationController::class, 'storeAssignment']);
             Route::patch('/admin/role-assignments/{assignment}', [UserAdministrationController::class, 'endAssignment']);
 
@@ -101,7 +105,10 @@ Route::middleware('web')->group(function () {
         Route::post('/operational-records/{operationalRecord}/disposition-requests', [OperationalRecordsController::class, 'requestDisposition']);
         Route::post('/disposition-requests/{dispositionRequest}/decision', [OperationalRecordsController::class, 'decideDisposition']);
         Route::post('/disposition-requests/{dispositionRequest}/execute', [OperationalRecordsController::class, 'executeDisposition']);
-        Route::get('/document-files/{documentFile}/download', [DocumentVersionController::class, 'download']);
+        Route::get('/document-files/{documentFile}/preview', [DocumentVersionController::class, 'preview']);
+        Route::get('/document-files/{documentFile}/download', [DocumentFileDownloadController::class, 'download']);
+        Route::get('/document-files/{documentFile}/context', [DocumentFileDownloadController::class, 'context']);
+        Route::post('/documents/{document}/versions/{documentVersion}/edit-save', [DocumentVersionController::class, 'saveEdit']);
         Route::get('/documents/code-components', [DocumentRegistryController::class, 'codeComponents'])
             ->middleware(EnsureRolePermission::class.':document.code.assign');
         Route::post('/documents/{document}/assign-code', [DocumentRegistryController::class, 'assignCode'])

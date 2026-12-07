@@ -76,6 +76,8 @@ export type DocumentVersionRow = {
   supersession_remark: string | null
   supersession_remark_date: string | null
   created_at: string | null
+  /** True only for the document Owner while the version is Drafting or Returned. */
+  can_edit: boolean
   available_actions: string[]
   lifecycle_note: string | null
   files: VersionFile[]
@@ -90,6 +92,24 @@ export type DocumentVersionRow = {
     targets: string[]
     recipients: DistributionRecipient[]
   }[]
+}
+
+export type DocumentFileRow = {
+  id: number
+  original_filename: string
+  media_type: string
+  byte_size: number
+  sha256: string
+  uploaded_at: string | null
+  is_current: boolean
+  can_download_for_edit: boolean
+  detected_fonts: string[]
+}
+
+/** Fetch the edit-context for a single document file (download-allowed and fonts). */
+export async function fetchDocumentFileContext(path: string): Promise<DocumentFileRow> {
+  const result = await authRequest(path)
+  return result as unknown as DocumentFileRow
 }
 
 export type DocumentRow = {

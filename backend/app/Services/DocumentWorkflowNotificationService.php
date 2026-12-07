@@ -33,7 +33,7 @@ class DocumentWorkflowNotificationService
             $this->key($version, 'submitted:pass:'.(int) $version->workflow_pass_no),
             'Document awaiting Division: Review',
             sprintf(
-                '%s submitted "%s" (pass %d). It awaits Division: Review by the Division Head who owns this document.',
+                '%s submitted "%s" (pass %d). It awaits Reviewer: Review by the Reviewer who owns this document.',
                 $actor->name,
                 $document->title,
                 (int) $version->workflow_pass_no,

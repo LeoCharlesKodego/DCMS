@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
-  ApiError, authRequest, authUpload, firstFieldErrors, uploadLimitLabel,
-  type DocumentRow, type DocumentVersionRow, type MasterEntry, type RegistryData, type ReturnHistoryEntry,
+  ApiError, authRequest, authUpload, fetchDocumentFileContext, firstFieldErrors, uploadLimitLabel,
+  type DocumentRow, type DocumentVersionRow, type DocumentFileRow, type MasterEntry, type RegistryData, type ReturnHistoryEntry, type VersionFile,
 } from './api'
 
 type Option = { id: number; name: string; unit_type?: string; parent_service_id?: number; code?: string; source_group?: string }
@@ -80,7 +80,9 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [accessDenied, setAccessDenied] = useState(false)
   const [decisionError, setDecisionError] = useState<{ versionId: number; message: string } | null>(null)
+  const [preview, setPreview] = useState<{ file: any; version: any; document: any; context: DocumentFileRow | null } | null>(null)
   const [titleSizePt, setTitleSizePt] = useState<number | null>(null)
+  const [contextError] = useState('')
   const [titleSettingHistory, setTitleSettingHistory] = useState<{ old_value: string | null; new_value: string; changed_by: string; changed_at: string }[]>([])
 
   function clearFieldError(name: string) {
@@ -204,13 +206,24 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     finally { setBusy(false) }
   }
 
-  async function replaceFiles(event: FormEvent<HTMLFormElement>, document: DocumentRow, version: VersionRow) {
+  async function openPreview(file: VersionFile, version: VersionRow, document: DocumentRow) {
+    setPreview({ file, version, document, context: null })
+    try {
+      const context = await fetchDocumentFileContext(`/document-files/${file.id}/context`)
+      setPreview((current) => current && current.file.id === file.id ? { ...current, context } : current)
+    } catch {
+      // The file still previews; only the edit-context block stays hidden.
+      setPreview((current) => current && current.file.id === file.id ? { ...current, context: null } : current)
+    }
+  }
+
+  async function saveEditedFiles(event: FormEvent<HTMLFormElement>, document: DocumentRow, version: VersionRow) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('')
     const form = new FormData(event.currentTarget)
     try {
-      await authUpload(`/documents/${document.id}/versions/${version.id}/files`, form)
-      await refresh(); setNotice(`Replacement files saved for ${revisionText(version)}; checks reran and prior findings remain in history.`)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not replace the current files.') }
+      await authUpload(`/documents/${document.id}/versions/${version.id}/edit-save`, form)
+      await refresh(); setNotice(`Edited files saved for ${revisionText(version)}; checks reran and prior findings remain in history.`)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not save the edited files.') }
     finally { setBusy(false) }
   }
 
@@ -396,8 +409,44 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
         {registry!.can_distribute && version.status === 'released' && <div className="lifecycle-actions"><button className="button button-secondary" type="button" disabled={busy} onClick={loadDistributionTargets}>Prepare distribution</button>{distributionTargets && <form onSubmit={(event) => issueDistribution(event, document, version)}><label>Targets<select name="targets" required multiple size={5} aria-describedby={`distribution-${version.id}-help`}>{distributionTargets.map((target) => <option key={`${target.target_type}:${target.id}`} value={`${target.target_type}:${target.id}`}>{target.target_type.replaceAll('_', ' ')} · {target.label}</option>)}</select></label><p className="form-hint" id={`distribution-${version.id}-help`}>{'Choose one or more units, roles, or individual recipients.'}</p><label><input type="checkbox" name="acknowledgment_required" defaultChecked /> Require recipient acknowledgment</label><label>Optional acknowledgment due date<input name="due_at" type="date" autoComplete="off" /></label><button className="button button-primary" disabled={busy}>{busy ? 'Issuing…' : 'Issue exact-version distribution'}</button></form>}</div>}
 
 
-        {version.files.map((file) => <a key={file.id} href={`/api/document-files/${file.id}/download`}>{file.original_filename}<small>{(file.byte_size / 1048576).toFixed(2)} MiB · SHA-256 {file.sha256}</small></a>)}
-        {canEditUnit && (version.status === 'draft' || version.status === 'returned_for_revision' || version.status === 'in_review') && <details className="version-upload"><summary>Replace current files and rerun checks</summary><form onSubmit={(event) => replaceFiles(event, document, version)} encType="multipart/form-data"><label>Corrected files (PDF, DOCX, XLSX, JPEG, PNG; up to {uploadLimitLabel} each)<input type="file" name="files[]" multiple required accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" /></label><button className="button button-primary" disabled={busy}>Replace current file set</button></form></details>}
+        {!['released', 'superseded'].includes(version.status) && <p className="uncontrolled-mark">Uncontrolled, not for official use</p>}
+        {version.files.map((file) => <button key={file.id} type="button" className="text-button" onClick={() => void openPreview(file, version, document)}>{file.original_filename}<small>{(file.byte_size / 1048576).toFixed(2)} MiB · SHA-256 {file.sha256}</small></button>)}
+        {preview && (
+          <dialog open className="surface-glass preview-dialog" aria-label="Document preview">
+            <div className="panel-heading"><div><h2>{preview.document.display_code ?? preview.document.base_code ?? 'Document'} · {preview.document.title}</h2><p>Status: {preview.version.status}</p></div><button type="button" className="icon-button" onClick={() => setPreview(null)} aria-label="Close preview">×</button></div>
+            {!['released', 'superseded'].includes(preview.version.status) && <p className="uncontrolled-mark">Uncontrolled, not for official use</p>}
+            {['application/pdf'].includes(preview.file.media_type) ? (
+              <iframe title="PDF preview" src={`/api/document-files/${preview.file.id}/preview#toolbar=0&navpanes=0`} style={{ width: '100%', height: '70vh', border: '0' }} />
+            ) : ['image/jpeg', 'image/jpg', 'image/png'].includes(preview.file.media_type) ? (
+              <img alt={preview.file.original_filename} src={`/api/document-files/${preview.file.id}/preview`} style={{ maxWidth: '100%' }} />
+            ) : (
+              <p>Preview not available yet.</p>
+            )}
+            {preview.version.status === 'draft' || preview.version.status === 'returned_for_revision' ? (
+              <div className="lifecycle-actions"><button type="button" className="button button-secondary" onClick={() => window.alert('Editor not available yet.')}>Edit</button></div>
+            ) : null}
+            <p className="form-hint">Comment and return actions are available in the workflow panel for Reviewer, KMT and MCC.</p>
+            {preview.context && (
+              <div className="preview-context">
+                {preview.context.can_download_for_edit && (
+                  <div className="preview-context-row">
+                    <button type="button" className="button button-secondary"
+                      onClick={() => window.open(`/api/document-files/${preview.file.id}/download`)}>
+                      Download to edit
+                    </button>
+                    <p className="form-hint">Uncontrolled copy: only the file you upload back into DCMS is official.</p>
+                  </div>
+                )}
+                {(preview.context.detected_fonts ?? []).length > 0 && (
+                  <p className="form-hint">Fonts in this document: {(preview.context.detected_fonts ?? []).join(', ')}.</p>
+                )}
+                {contextError && <p className="field-error" role="alert">{contextError}</p>}
+              </div>
+            )}
+          </dialog>
+        )}
+        {version.can_edit && <details className="version-upload"><summary>Upload edited files and rerun checks</summary><form onSubmit={(event) => saveEditedFiles(event, document, version)} encType="multipart/form-data"><label>Edited files (PDF, DOCX, XLSX, JPEG, PNG; up to {uploadLimitLabel} each)<input type="file" name="files[]" multiple required accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" /></label><p className="form-hint">Saves the edit on this version; the version number and status do not change.</p><button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save edited files'}</button></form></details>}
+
         {version.available_actions.includes('submit') && <div className="lifecycle-actions"><form onSubmit={(event) => submitVersion(event, document, version)}><label>Submission note (optional)<textarea name="reason" rows={2} maxLength={4000} /></label><button className="button button-primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit for Division: Review'}</button></form></div>}
         {version.available_actions.includes('register') && <RegistrationForm document={document} version={version} busy={busy} fieldErrors={fieldErrors} onSubmit={(fields) => void registerVersion(document, version, fields)} />}
       </article>)}
