@@ -29,7 +29,7 @@ class DocumentRegistryController extends Controller
         $user = $request->user();
         $canViewInstitution = $authorization->allows($user, 'document.registry.view');
         $viewUnits = $authorization->organizationalUnitIdsFor($user, 'document.registry.view');
-        abort_unless($canViewInstitution || $viewUnits !== [], 403, 'No active ONP role grants access to the document register.');
+        abort_unless($canViewInstitution || $viewUnits !== [], 403, 'No active role grants access to the document register.');
 
         $query = Document::query()->with([
             'documentType:id,name', 'category:id,name', 'owner:id,name', 'owningUnit:id,name', 'registeredBy:id,name',

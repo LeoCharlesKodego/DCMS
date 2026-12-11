@@ -42,7 +42,7 @@ Instruction to the agent: treat everything below as decided. Do not change it wi
    - DCMS creates a `DCMS-Data` folder inside the chosen location, with `database`, `documents` and `backups` created automatically inside it. Show the final path.
    - Documents and backups have no Browse button in setup.
 4. **First admin account** and institution name.
-   - Note (amended by D-075): the installer and Host Setup Config ask nothing about the administrator or the institution name. IT signs in as `dcms.admin` with the forced password change at first sign-in, and the institution name is set only in the application's First-time institution setup screen, which is the single source.
+   - Note (amended by D-075): the installer and Host Setup Config ask nothing about the administrator or the institution name. IT signs in as `admin` with the forced password change at first sign-in, and the institution name is set only in the application's First-time institution setup screen, which is the single source.
 5. **Make it permanent**
    - Create a firewall rule for the chosen port, private network only, on the Host only.
    - Auto-start the services with Windows.

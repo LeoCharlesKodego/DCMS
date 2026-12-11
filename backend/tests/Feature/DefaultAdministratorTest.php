@@ -18,14 +18,7 @@ class DefaultAdministratorTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const INITIAL = 'InitialPass!2026';
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $_ENV['DCMS_ADMIN_INITIAL_PASSWORD'] = self::INITIAL;
-        $_SERVER['DCMS_ADMIN_INITIAL_PASSWORD'] = self::INITIAL;
-    }
+    private const INITIAL = '1234';
 
     private function seedDefaultAdmin(): User
     {
@@ -48,8 +41,10 @@ class DefaultAdministratorTest extends TestCase
     {
         $admin = $this->seedDefaultAdmin();
 
+        $this->assertSame(DefaultAdministratorSeeder::DEFAULT_USERNAME, $admin->username);
         $this->assertTrue($admin->is_system_admin);
         $this->assertTrue($admin->must_change_password);
+        $this->assertTrue(Hash::check('1234', $admin->password));
         $this->assertSame(1, User::query()->count());
 
         // Change both the password and the username, then run the seeder again.
@@ -79,7 +74,7 @@ class DefaultAdministratorTest extends TestCase
         $this->seedDefaultAdmin();
 
         $this->postJson('/api/auth/login', [
-            'email' => DefaultAdministratorSeeder::DEFAULT_EMAIL,
+            'login' => DefaultAdministratorSeeder::DEFAULT_USERNAME,
             'password' => self::INITIAL,
         ])->assertOk()->assertJsonPath('user.must_change_password', true);
 
@@ -101,9 +96,26 @@ class DefaultAdministratorTest extends TestCase
 
         $this->postJson('/api/auth/logout')->assertOk();
         $this->postJson('/api/auth/login', [
-            'email' => DefaultAdministratorSeeder::DEFAULT_EMAIL,
+            'login' => DefaultAdministratorSeeder::DEFAULT_USERNAME,
             'password' => self::INITIAL,
         ])->assertStatus(422);
+    }
+
+    public function test_the_initial_password_can_be_overridden_for_an_installation(): void
+    {
+        $_ENV['DCMS_ADMIN_INITIAL_PASSWORD'] = 'Override!2026';
+        $_SERVER['DCMS_ADMIN_INITIAL_PASSWORD'] = 'Override!2026';
+
+        try {
+            $this->seedDefaultAdmin();
+
+            $this->postJson('/api/auth/login', [
+                'login' => DefaultAdministratorSeeder::DEFAULT_USERNAME,
+                'password' => 'Override!2026',
+            ])->assertOk();
+        } finally {
+            unset($_ENV['DCMS_ADMIN_INITIAL_PASSWORD'], $_SERVER['DCMS_ADMIN_INITIAL_PASSWORD']);
+        }
     }
 
     public function test_default_administrator_cannot_be_deleted_deactivated_demoted_or_given_a_workflow_role(): void
@@ -241,7 +253,7 @@ class DefaultAdministratorTest extends TestCase
 
         // The initial password no longer signs in.
         $this->postJson('/api/auth/login', [
-            'email' => DefaultAdministratorSeeder::DEFAULT_EMAIL,
+            'login' => DefaultAdministratorSeeder::DEFAULT_USERNAME,
             'password' => self::INITIAL,
         ])->assertStatus(422);
     }

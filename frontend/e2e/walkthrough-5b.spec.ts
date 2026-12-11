@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { localCredentials, seedNotifications, seedSampleDocuments } from './support/credentials'
+import { adminCredentials, localCredentials, seedNotifications, seedSampleDocuments } from './support/credentials'
 import { watchConsole } from './support/session'
 
 // Stage 5b walkthrough. It drives the real Laravel API against the fictional sample
@@ -15,6 +15,7 @@ const shots = resolve(here, 'screenshots/walkthrough')
 const SAMPLE_PASSWORD = 'LocalDemo!2026'
 const OWNER = 'process.owner@example.test'
 const DIVISION_HEAD = 'division.head@example.test'
+const SECOND_REVIEWER = 'reviewer.two@example.test'
 const KMT_RELEASE = 'kmt.release@example.test'
 
 function localDate(offsetDays = 0) {
@@ -29,7 +30,7 @@ function localDate(offsetDays = 0) {
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()
@@ -163,29 +164,32 @@ test('another role sees the Document Control Register row read-only', async ({ p
   expect(problems).toEqual([])
 })
 
-test('a forward with no eligible account shows the warning to the owner', async ({ page }) => {
+test('a submit with no eligible account is blocked', async ({ page }) => {
   test.setTimeout(240_000)
   const problems = watchConsole(page)
-  const { email: adminEmail, password: adminPassword } = localCredentials()
+  // Users & access is an administration screen, so this step needs the administrator.
+  const { email: adminEmail, password: adminPassword } = adminCredentials()
 
   await signInAs(page, adminEmail, adminPassword)
   await setAccountActive(page, DIVISION_HEAD, false)
+    await setAccountActive(page, SECOND_REVIEWER, false)
 
   try {
     await signInAs(page, OWNER)
     await openRegistry(page)
     const detail = await openDetails(page, 'Sample — Draft procedure')
-    await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
-    await expect(page.getByRole('status')).toContainText('Submitted Sample — Draft procedure for Division: Review.')
-
-    const warning = page.getByRole('alert').filter({ hasText: 'No active account holds the permission for Division: Review' })
-    await expect(warning).toBeVisible()
-    await warning.scrollIntoViewIfNeeded()
-    await page.screenshot({ path: resolve(shots, '06-no-recipient-warning.png') })
+    // Both seeded Reviewers are inactive, so no reviewer is available and the
+    // submit is blocked.
+    const submitButton = detail.getByRole('button', { name: 'No Reviewer available' })
+    await expect(submitButton).toBeVisible()
+    await expect(submitButton).toBeDisabled()
+    // The version stays a draft.
+    await expect(detail.locator('.version-head .stamp')).toHaveText('Draft')
   } finally {
     // Leave the seeded roles usable for every later suite.
     await signInAs(page, adminEmail, adminPassword)
     await setAccountActive(page, DIVISION_HEAD, true)
+    await setAccountActive(page, SECOND_REVIEWER, true)
   }
 
   expect(problems).toEqual([])

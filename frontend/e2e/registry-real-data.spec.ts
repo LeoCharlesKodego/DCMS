@@ -2,8 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { localCredentials, seedSampleDocuments } from './support/credentials'
+import { E2E_OWNER_EMAIL, ownerCredentials, seedSampleDocuments } from './support/credentials'
 import { signIn, watchConsole } from './support/session'
+import { chooseSubmitReviewer } from './support/submitReviewer'
 
 const screenshots = resolve(dirname(fileURLToPath(import.meta.url)), 'screenshots')
 
@@ -68,7 +69,7 @@ const DIVISION_HEAD = 'division.head@example.test'
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()
@@ -138,6 +139,9 @@ test('assigning an official code from the detail row registers the document', as
   await expect(row).toContainText('DEMO-TRN-OPS-PROC-')
   await expect(row.getByText('Code assigned', { exact: true })).toBeVisible()
 
+  // Code assignment belongs to KMT; uploading the first draft belongs to the owning
+  // Process Owner, so the row is inspected again as that account.
+  await openRegistryAs(page, E2E_OWNER_EMAIL)
   const reloaded = await openDetails(page, 'Sample — Awaiting official code')
   await expect(reloaded).toContainText('No versions recorded yet.')
   await expect(reloaded.locator('details.version-upload summary')).toHaveText('Upload first draft')
@@ -147,7 +151,7 @@ test('assigning an official code from the detail row registers the document', as
 test('uploading a first draft from the detail row saves a version and updates the register', async ({ page }) => {
   test.setTimeout(120_000)
   const problems = watchConsole(page)
-  await openRegistry(page)
+  await openRegistryAs(page, E2E_OWNER_EMAIL)
   const detail = await openDetails(page, 'Sample — Awaiting official code')
 
   const uploadForm = detail.locator('details.version-upload').first()
@@ -167,11 +171,12 @@ test('uploading a first draft from the detail row saves a version and updates th
 test('a version returned by the Division Head shows its reason to the owner', async ({ page }) => {
   test.setTimeout(180_000)
   const problems = watchConsole(page, { ignoreStatuses: [422] })
-  const { email, password } = localCredentials()
+  const { email, password } = ownerCredentials()
 
   await openRegistryAs(page, email, password)
   let detail = await openDetails(page, 'Sample — Returned procedure')
   await expect(detail.getByText('Returned for revision', { exact: true }).first()).toBeVisible()
+  await chooseSubmitReviewer(detail)
   await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('for Division: Review')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')
@@ -241,6 +246,8 @@ test('uploading a revision and saving the title-size setting keep the register c
   await sizeForm.getByRole('button', { name: 'Save setting' }).click()
   await expect(page.getByRole('status')).toContainText('Title-size setting saved with version history.')
 
+  // The title-size default is KMT's setting; the revision upload belongs to the owner.
+  await openRegistryAs(page, E2E_OWNER_EMAIL)
   const detail = await openDetails(page, 'Sample — Released procedure')
   const uploadForm = detail.locator('details.version-upload').filter({ hasText: 'Upload revision' }).first()
   await uploadForm.locator('summary').click()
@@ -330,7 +337,8 @@ test('at 1024px code, title, status, and actions stay inside the register scroll
 
   // Nothing may hide behind the inner scroller: no horizontal scrolling, and every
   // asserted cell stays within the visible box.
-  expect(geometry.horizontalScroll, `register needs horizontal scrolling at 1024px: ${JSON.stringify(geometry)}`).toBe(0)
+  // Firefox reports a fractional scrollLeft, so allow a sub-pixel remainder.
+  expect(geometry.horizontalScroll, `register needs horizontal scrolling at 1024px: ${JSON.stringify(geometry)}`).toBeLessThan(1)
   for (const key of ['code', 'title', 'status', 'actions'] as const) {
     const rect = geometry[key]
     expect(rect, `${key} was not rendered`).not.toBeNull()

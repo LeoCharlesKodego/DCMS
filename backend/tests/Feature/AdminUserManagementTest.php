@@ -58,7 +58,7 @@ class AdminUserManagementTest extends TestCase
             'actor_user_id' => $admin->id,
         ]);
 
-        $this->postJson('/api/auth/login', ['email' => 'owner@example.test', 'password' => 'Temporary!2026'])->assertOk()
+        $this->postJson('/api/auth/login', ['login' => 'owner@example.test', 'password' => 'Temporary!2026'])->assertOk()
             ->assertJsonPath('user.must_change_password', true);
         $this->getJson('/api/documents')->assertStatus(409);
     }
@@ -108,17 +108,17 @@ class AdminUserManagementTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->postJson('/api/auth/login', ['email' => 'deactivated@example.test', 'password' => 'password'])->assertOk();
+        $this->postJson('/api/auth/login', ['login' => 'deactivated@example.test', 'password' => 'password'])->assertOk();
         $this->postJson('/api/auth/logout')->assertOk();
 
         $this->actingAs($admin)->patchJson('/api/admin/users/'.$user->id, [
             'name' => $user->name,
-            'username' => null,
+            'username' => $user->username,
             'email' => $user->email,
             'is_active' => false,
         ])->assertOk()->assertJsonPath('user.is_active', false);
 
-        $this->postJson('/api/auth/login', ['email' => 'deactivated@example.test', 'password' => 'password'])
+        $this->postJson('/api/auth/login', ['login' => 'deactivated@example.test', 'password' => 'password'])
             ->assertStatus(422);
         $this->assertDatabaseHas('account_security_events', ['event_type' => 'user_deactivated', 'target_user_id' => $user->id]);
     }
@@ -205,7 +205,7 @@ class AdminUserManagementTest extends TestCase
         $admin = $this->administrator();
 
         $userId = $this->actingAs($admin)->postJson('/api/admin/users', [
-            'name' => 'Audited User', 'email' => 'audited@example.test',
+            'name' => 'Audited User', 'username' => 'audited', 'email' => 'audited@example.test',
             'password' => 'Temporary!2026', 'password_confirmation' => 'Temporary!2026',
         ])->assertCreated()->json('user.id');
 

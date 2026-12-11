@@ -110,7 +110,7 @@ test('falls back to a dismissible panel when the Popover API is missing', async 
   test.skip(supported, 'This browser cannot simulate a missing Popover API')
 
   const { email, password } = localCredentials()
-  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Username or email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()

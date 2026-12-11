@@ -150,6 +150,7 @@ class DocumentVersionController extends Controller
             'supersession_remark' => $version->supersession_remark,
             'supersession_remark_date' => $version->supersession_remark_date?->format('Y-m-d'),
             'status' => $version->status,
+            'reviewer_id' => $version->reviewer_id,
             'change_summary' => $version->change_summary,
             'created_at' => $version->created_at?->toISOString(),
             'files' => $version->files->map(fn (DocumentFile $file) => [

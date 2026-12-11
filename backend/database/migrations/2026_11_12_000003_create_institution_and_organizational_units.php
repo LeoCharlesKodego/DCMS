@@ -10,7 +10,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('institutions', function (Blueprint $table) {
-            $table->unsignedTinyInteger('id')->primary();
+            // Single-row table. MySQL needs an explicit AUTO_INCREMENT because
+            // SQLite's INTEGER PRIMARY KEY assigns ids implicitly.
+            $table->unsignedTinyInteger('id', true);
             $table->string('name', 255);
             $table->string('short_name', 80)->nullable();
             $table->text('contact_details')->nullable();
@@ -21,12 +23,15 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        // Institution-neutral: a fresh installation has no institution identity.
+        // The administrator enters the name, short name and details in Institution
+        // setup; the empty name also keeps the setup checklist item "not done".
         DB::table('institutions')->insert([
             'id' => 1,
-            'name' => 'Ospital ng Palawan',
-            'short_name' => 'ONP',
+            'name' => '',
+            'short_name' => null,
             'contact_details' => null,
-            'facility_type' => 'DOH hospital',
+            'facility_type' => null,
             'timezone' => null,
             'status' => 'active',
             'logo_path' => null,

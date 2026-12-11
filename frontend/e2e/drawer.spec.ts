@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { adminCredentials } from './support/credentials'
 import { signIn, watchConsole } from './support/session'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -10,7 +11,8 @@ test.use({ viewport: { width: 430, height: 900 } })
 
 test('mobile drawer opens and closes with Escape, backdrop and focus return', async ({ page }) => {
   const problems = watchConsole(page)
-  await signIn(page)
+  // The drawer must reach the administration screens, which only a system administrator sees.
+  await signIn(page, adminCredentials())
 
   const trigger = page.getByRole('button', { name: 'Open navigation' })
   const drawer = page.locator('#nav-dialog')

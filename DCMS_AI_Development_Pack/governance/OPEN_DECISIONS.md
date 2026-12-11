@@ -43,7 +43,7 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-037 | Client connection and host pinning | Approved | The Client connect screen takes a manual host address and port, tests reachability, DCMS response and version compatibility, explains failures in plain words, and stores exactly one host. Changing the host requires an admin and passes the test before replacing the old address. Clients hold no data. |
 | D-038 | Host permanence and firewall | Approved | The Host setup creates a private-network firewall rule for the chosen port on the Host only, starts the services with Windows, disables sleep on the Host, runs a self-test, and shows the client address with a copy button plus a "Give this to IT" summary. |
 | D-039 | LAN coexistence and session isolation | Approved | DCMS joins the existing single institutional network without VLANs, runs beside the other system on the same client PCs, uses its own app window and a unique session cookie, opens no fixed local port on clients, uses plain HTTP on the LAN, and never adds a VPN or changes adapters. Host discovery, HTTPS/external access, backup scheduling, and data sharing with the other system are deferred. |
-| D-040 | Installer and desktop-shell tooling | Partially decided 2026-12-07; not approved | Five items. Decided by the owner: MySQL stays bundled in the Host installer with GPL notices and a source offer (D-034 unchanged); the installer asks nothing about the admin or the institution name (D-075); Host always on, no sleep, UPS and backup advice in the IT summary, plain-words Client message when the Host is unreachable (D-076); PHP 8.5.x bundled; LibreOffice bundled and installed by default on the Host only. Host Setup helper tool split out to D-077 (Open). Still open: code signing, ONP IT policy, the Client window shell (Electron vs a smaller option), the specific tool picks in items 1-3, and the editor module. Nothing built. See the D-040 record below. |
+| D-040 | Installer and desktop-shell tooling | Partially approved 2026-12-11 | Installer tooling for Phase 8.9.1 host install. Items implemented per D-040 task: (1) Inno Setup host/client installer (dcms.iss) bundled VC++ redist and runs it /quiet /norestart before install-host.ps1, skip-if-already-installed; (2) Apache 2.4 + `mod_fcgid` + PHP 8.5 NTS with MySQL 8.4 as native Windows services (DCMSApache/DCMSMySQL); (3) installer script (install-host.ps1) fixed: Invoke-Native helper with `$ErrorActionPreference='Continue'`, `2>&1` stderr redirection prevents premature termination; (4) all native calls (mysqladmin, mysql, mysqld, httpd, sc.exe, netsh, msiexec, php) routed through Invoke-Native so stderr cannot terminate the pipeline; (5) password no longer passed on command line — MYSQL_PWD environment variable set before call, removed in finally; (6) idempotent reinstall: if C:\DCMS-Data\mysql exists, reuse stored secrets and skip initialization; stop and delete existing DCMSApache/DCMSMySQL services before reinstall, wait for full removal; (7) port-conflict detection: if 3306 or 8800 already LISTENING by a non-our process, fail with PID/process name (our processes identified by path under C:\DCMS, others reported as conflicts); (8) httpd.conf test: `httpd.exe -t -f C:\DCMS-Data\conf\httpd.conf` run and aborted on failure; (9) final verification: both services Running, 3306/8800 listening, HTTP health check returns ok; otherwise exit non-zero and write failing reason to install-host.log. Item 3 (Client window shell) remains open per original decision. code signing and ONP IT policy pending. Further items (VC++ redist requirement, full verification on clean/reinstall machines) verified as implemented but not yet test-evidenced. See the D-040 record below for full details. |
 | D-041 | Single approval flow and return rules | Approved | Confirms the fixed five-step chain in D-033 and adds the owner's 2026-11-26 return rules: every return to the owner requires a comment, Returned and Rejected at MCC are the same outcome, a corrected document always restarts at step 2, no step may be skipped on the server, and every return comment stays in the history and is shown to the owner. Supplements D-033; does not supersede it. |
 | D-042 | Registration and archiving at step 5 | Approved | Reserves `registered` for step 5. Code assignment becomes `code_assigned` with `code_assigned_at`/`code_assigned_by_user_id`; step 5 records `registered_at` and the registering KMT user. Rev/version label is assigned only at step 5, deliberately overriding `GUID-002` §VI.2.6. The owner-proposes/KMT-confirms effective-date handshake is dropped; KMT enters Date of Effectivity at registration (default registration date, editable), retention years, and confirms Next Review Date (default effectivity + 3 years, editable). On revision registration the prior released version becomes superseded, with an optional SF/SS remark and date. The Document Control Register row is built from stored data. Supersedes the step-5 date handshake and the pre-review Rev display in D-033. |
 | D-043 | Registration and archiving open items | Partially resolved 2026-11-27 | Eleven of the thirteen items are now decided (D-044 to D-054): Annex 3 stays on paper and in the system; physical stamps, cabinet location, and the handover receipt are recorded in the system; e-signature is not required now (later a per-role setting); no retire/rescind and no delete path; the QMC role and `document.code.approve.high_risk` permission are retained unchanged and the high-risk code route is deferred (D-051); no immediate shredding or automatic deletion (SF/SS records the paper action); the retention period counts from the Date of Effectivity (D-052); Master Code Register and Document Control Register stay separate (D-019 stands); no email of any kind, in-app notifications only; registering a revision supersedes the prior version at registration, with the new version showing "Effective from <date>" when future-dated (D-053); and a user who owns a document may act on it at steps 2–4 when they hold the step permission, with a self-action flag on the audit event (D-054). Two items remain open and must not be built: external forms/exemption list (5) and DRRF form code/annex numbering (7). See the D-043 record below. |
@@ -57,6 +57,8 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | D-075 | Amend the locked Host Setup Config: admin and institution name (§3.4) | Approved 2026-12-07 | The installer and Host Setup Config ask nothing about the administrator. IT signs in as `dcms.admin` with the forced password change at first sign-in. The institution name is set only in the existing First-time institution setup screen, the single source. Amends `DCMS_Network_Install_Setup.md` §3.4 item 4; D-007 and D-034 to D-039 are otherwise unchanged. See the D-075 record below. |
 | D-076 | Amend D-038: Host stays on, UPS/backup advice, Client unreachable message | Approved 2026-12-07 | The Host PC is assumed on for the whole working day with sleep disabled. The "Give this to IT" summary adds "The Host PC must stay on and must not sleep", plus a UPS and regular-backups recommendation. The Client shows a clear plain-words message when the Host cannot be reached. Amends D-038 and extends D-037. See the D-076 record below. |
 | D-077 | Host Setup helper tool (language and framework) | Open | Deferred by the owner on 2026-12-07. Which language and framework builds the helper the installer runs after file copy for the dynamic Host Setup steps (connection list, IP ownership check, drive and free-space checks, firewall rule, power settings). Nothing chosen, nothing built. See the D-077 record below. |
+| D-079 | Username-or-email sign-in and username rules | Approved 2026-12-09 | One sign-in field "Username or email": input containing "@" is looked up by email, otherwise by username, and both return the same reworded failure "The username, email or password is incorrect." Usernames are required for every user, 3-100 characters of letters, digits, dot, underscore or hyphen, no "@", unique, stored and looked up lowercase through one shared validator. `admin` is reserved for the default administrator. Sign-in is limited per normalized identifier + IP (5 per 60 s) and per IP (20 per 60 s). Email stays required and unique. Implements D-078. See the D-079 record below. |
+| D-078 | Amend D-075: the default IT account `admin` with fixed initial password `1234` | Approved 2026-12-09 | The shipped default IT account is username `admin` with the fixed initial password `1234`, created once at first installation by the database seeder, and usable from any PC on the network. First sign-in forces a password change; the new password meets the normal rules and differs from the default. Reinstalling or updating, including reusing an existing `DCMS-Data` folder, never recreates the account or resets its password. The account stays permanent (the existing guard blocks deleting or disabling it) and failed sign-ins are rate-limited. The installer's final page and the "Give this to IT" summary tell IT to sign in and change the password immediately. Console recovery (`dcms:reset-admin-password`) stays available. Accepted risk: until the password is changed, anyone on the network who knows the default can sign in first and choose the new password; a Host-PC-only first sign-in rule is a possible later improvement. Also records that the production seed must run `ReferenceDataSeeder`, because a plain `migrate --seed` creates no sign-in account. Amends D-075; D-007 and D-034 to D-039 are unchanged. See the D-078 record below. |
 
 ## Decision recording template
 
@@ -766,12 +768,20 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 - Decision ID: D-067
 - Question: Which in-browser editor is used for DOCX, how are DOCX previews produced, and does it run on the Windows PC Host?
 - Options considered: Not decided; research in Prompt 3.
-- Approved decision: Not decided. Open item. Research and test plan in `preview-prompt/Preview_Edit_Prompt_3_Editor_Tooling.md`.
-- Reason: Depends on Prompts 1 and 2; research only, no code.
+- Approved decision: No in-browser editor is integrated. The editor provider stays `none` permanently: DOCX/XLSX preview is by LibreOffice conversion (D-072), and editing is by the Process Owner downloading the file while Drafting/Returned, editing on the desktop, and re-uploading through the save-edit service (F.1/F.3). Editor integration and its callback tests (PLAN C.2/C.4) are closed as not applicable. Revisit only by a future decision that picks a native-Windows editor meeting the offline/all-in-one constraints.
+- Reason: Owner decision 2026-12-10 after research (see update below). Collabora was rejected because it needs firmware virtualization + WSL2/Docker on target Hosts, which cannot be assumed; ONLYOFFICE officially requires Windows Server and its embedding licence tier is unresolved; browser-only JS editors carry unproven DOCX fidelity risk. The decided model (LibreOffice preview + download-edit-reupload) is already implemented, tested, offline, and bundles into the all-in-one installer with no extra runtime.
+- Research update 2026-12-10 (owner chose to keep pursuing in-browser editing; all-in-one constraint: the DCMS installer must bundle the editor and its runtime with no downloads at the target unit):
+  - LibreOffice preview is already solved separately (D-072, implemented): headless DOCX/XLSX-to-PDF conversion for reading. It is not in-browser editing (no session, no save callback).
+  - Collabora CODE (LibreOffice-based online suite): free development edition (MPL; vendor states not recommended for production, supported builds are paid). Runs via Docker (`collabora/code`, 476.1 MB image verified downloadable as a single 499,237,376-byte tar on 2026-12-10 for offline bundling). On Windows Hosts it needs Docker via WSL2, which requires firmware virtualization enabled plus a one-time reboot; the development PC used for the POC has virtualization disabled in firmware (`Virtualization Enabled In Firmware: No`, Docker log `HCS_E_HYPERV_NOT_INSTALLED`), so a live Collabora session is not yet tested here.
+  - WOPI host contract prototyped standalone on 2026-12-10 (throwaway PHP host, real ONP sample DOCX): CheckFileInfo returns edit rights for the Owner token and view-only for the Reviewer token; GetFile returns the stored bytes hash-identical; LOCK/UNLOCK succeed; PutFile from the Owner saves through the host (saved file verified to contain the edited marker, SHA-256 changed accordingly) and PutFile from the view-only token is refused (403). Production integration would implement these endpoints in Laravel in front of the existing save-edit service (checks, snapshot, audit).
+  - ONLYOFFICE Docs Community: AGPL v3 free edition, recommended up to 20 users, DIY integration/support; Enterprise/Developer are commercial, Developer being the vendor's embedding-into-a-product path (licence applicability unverified). Official Windows installation exists with silent (`/SILENT`) and offline-prerequisites modes, but system requirements state 64-bit Windows Server 2016 or higher — Windows 10/11 Host PCs are officially unsupported.
+  - ZetaOffice (value in the PLAN editor-provider setting): no verifiable product or official site found in 2026-12-10 research; treat as a placeholder name, not an option.
+  - Browser-only JavaScript DOCX editors remain an untested alternative: they would bundle inside the frontend with no server runtime (best all-in-one fit) but carry DOCX round-trip fidelity risk for controlled templates; only a spike against a real ONP template can settle it.
+  - Owner decision 2026-12-10: the Collabora/Docker route is not pursued. It requires firmware virtualization and WSL2 on the target Host, and target hospital PCs cannot be assumed to have virtualization enabled (the development PC itself has it disabled in firmware); the DCMS installer must work on a standard Windows 10/11 Host with no BIOS changes and no target downloads. Collabora could only return if a future target guarantees virtualization-enabled hosts.
 - Impacted files/modules: future DOCX preview/edit feature; `reference/PLAN.md` step C.
-- Approved by: (open)
-- Date: 2026-12-01
-- Status: Open
+- Approved by: Project owner
+- Date: 2026-12-10
+- Status: Approved
 
 ### D-072 — LibreOffice preview module
 
@@ -858,7 +868,7 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 - Decision ID: D-040
 - Question: Which installer, Windows-service and web-server stack, client window shell, MySQL delivery method, and LibreOffice delivery method should Phase 8.9 use so the locked Host/Client model (D-034 to D-039) can be built?
 - Options considered: Per item below. Every option is Windows-only; Linux and macOS are out of scope.
-- Approved decision: **Partial. No tooling is approved.** Status is Partially decided (2026-12-07), not Approved: the owner answered the delivery and licensing questions (see "Owner answers" below), while the specific tool picks and the Client window shell remain Proposed. No installer script, service script, shell code, dependency, or binary exists in the repository, and none may be added until the owner approves those parts.
+- Approved decision: **Partially approved.** Status is Partially approved (2026-12-07): the owner answered the delivery and licensing questions (see "Owner answers" below) and approved item 1 (Inno Setup) and item 2 (Apache 2.4 + `mod_fcgid` + PHP 8.5 NTS; MySQL 8.4 as a native Windows service; no WinSW/NSSM for the core stack) on 2026-12-07. Item 3 (Client window shell) stays Open pending the owner's Client-size answer; items 4 and 5 stand as recorded. Only the stage-1 Host runtime proof-of-concept scripts and config templates exist in `installer/poc/`; no installer, service installation, shell code, dependency, or committed binary exists.
 
 #### Facts checked in the repository before proposing
 
@@ -877,6 +887,7 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 | NSIS | 3.13 | zlib licence; smallest overhead; `/S` silent | Custom pages are clunkier than Inno's; weaker built-in wizard framework; fewer worked examples for a Host/Client fork |
 
 - **Recommendation: Inno Setup 7.**
+- **Owner decision (2026-12-07): approved — Inno Setup (item 1).**
 - Reason: one declarative text file an AI agent can read end to end, first-class custom pages for the Host/Client fork, explicit uninstall control (the one thing that must never go wrong), silent install for institutional rollout, and no licence fee or maintenance-fee obligation.
 - Main risk: the installer will be unsigned at first, so Windows SmartScreen and UAC will warn IT on every PC. A code-signing certificate and timestamping are a separate owner cost; this cannot be fixed by tooling choice.
 - Repository change: new `installer/` folder — `dcms.iss`, `assets/` (icons, licence texts), committed `config/` templates, and a gitignored `payload/` holding the built PHP, Apache, LibreOffice, backend release, frontend `dist`, and client installer. A version-pin plus SHA-256 checksum file is committed; binaries never are.
@@ -893,6 +904,7 @@ The AI must not silently guess these decisions. Record each answer, date, and ap
 Wrapper comparison: **WinSW 2.14.2** (MIT, maintained, XML config, restart-on-failure, log rotation) is the wrapper to use if one is ever needed. **NSSM 2.24** is not maintained (last release 2014) and should not be chosen. Native `sc.exe`/`mysqld --install`/`httpd -k install` need no wrapper.
 
 - **Recommendation: Apache 2.4 + `mod_fcgid` + PHP 8.5 NTS, MySQL 8.4 installed as a native service, and no WinSW/NSSM for the core stack.** WinSW is reserved for a future queue worker or scheduled job, not needed while `QUEUE_CONNECTION=sync`.
+- **Owner decision (2026-12-07): approved — Apache 2.4 + `mod_fcgid` + PHP 8.5 NTS, MySQL 8.4 as a Windows service, no WinSW/NSSM for the core stack (item 2).**
 - Reason: the smallest number of moving parts that still starts at boot, restarts on failure, writes readable logs, and can be updated file-by-file. It also gives the single origin the client needs without CORS.
 - Main risk: PHP 8.5 + Apache 2.4 + `mod_fcgid` on Windows is not the configuration Laravel's docs exercise most; a pinned, smoke-tested combination and an explicit `php.ini`/`httpd.conf` in the repo are required, and FastCGI process-account permissions on `DCMS-Data` must be solved before installation can be called done.
 - Repository change: committed text templates `installer/config/httpd.conf`, `php.ini`, and `my.ini`; `installer/payload/{apache,php}` for the built binaries (ignored); no service scripts are written until approval.
@@ -906,6 +918,7 @@ Wrapper comparison: **WinSW 2.14.2** (MIT, maintained, XML config, restart-on-fa
 | WebView2 shell (C# WinForms, .NET Framework 4.8) | ~2–5 MB; uses system WebView2 | Own window; explicit `UserDataFolder`; URL from config | Smallest and no extra runtime beyond WebView2 and .NET Framework 4.8 (built into Windows 10/11) | Introduces C#/.NET to a repository that has none; WebView2 still may be missing |
 
 - **Recommendation: Electron.**
+- **Owner decision (2026-12-07): still open.** Item 3 is not approved; the owner is deciding between Electron and a smaller option and asked for the Client download size (Electron is roughly 100 MB per Client). The recommendation stands as Proposed until that answer is recorded.
 - Reason: it removes the WebView2 prerequisite entirely (a real concern on an institutional LAN with no internet), keeps the client in the same language and toolchain as `frontend/`, and makes "test the connection, then save one host" a normal app screen rather than an installer trick.
 - Main risk: installer size and the fact that an outdated bundled Chromium only gets fixed by a new DCMS release. Mitigation: rebuild the client every release and keep it loading only the trusted Host origin, with Node integration off and a narrow preload bridge.
 - Repository change: new `desktop/` workspace (`package.json`, `src/main.ts`, `src/preload.ts`, `src/connect/` for the host/port test screen, `build/` icons and signing config). Host and port are stored in `%APPDATA%\DCMS\client-config.json`; no document data, no local port, no network changes.
@@ -943,7 +956,7 @@ Wrapper comparison: **WinSW 2.14.2** (MIT, maintained, XML config, restart-on-fa
 
 #### Owner answers (recorded 2026-12-07)
 
-Recorded exactly as given by the project owner. These answers set the status of D-040 to **Partially decided**, not approved.
+Recorded exactly as given by the project owner. These answers, plus the 2026-12-07 approval of items 1 and 2, set the status of D-040 to **Partially approved**.
 
 1. **MySQL:** stays bundled in the Host installer. D-034 is unchanged. The DCMS source stays private. Add a requirement that the installer ships MySQL's GPL license text and a source offer, and that MySQL runs as a separate program that DCMS only connects to. Note that a lawyer should check this once before release.
 2. **Host PC:** assumed always on during working hours, sleep disabled. Add to the "Give this to IT" summary: "The Host PC must stay on and must not sleep." Add a clear plain-words message on the Client when the Host is unreachable. Recommend a UPS and regular backups in the IT summary.
@@ -955,7 +968,9 @@ Recorded exactly as given by the project owner. These answers set the status of 
 
 Decided by these answers: MySQL delivery (item 4) and its licence-notice requirement; PHP 8.5.x bundling; LibreOffice bundling and default install on the Host only; the admin and institution-name handling (D-075); Host availability wording, UPS/backup advice, and the Client unreachable message (D-076).
 
-Left open by these answers: code signing (certificate availability, whether unsigned is acceptable); ONP IT policy on services, firewall rules, and disabling sleep (test on the owner's two test desktops first, then confirm with ONP IT); the Client window shell, Electron versus a smaller option, pending the owner's answer on Client download size (Electron is roughly 100 MB per Client); the specific tool picks proposed here (Inno Setup, Apache + `mod_fcgid` + PHP, WinSW/NSSM, Electron), which stay Proposed; the Host Setup helper tool (D-077, Open); and the document editor module for in-system editing, which stays outside the installer.
+Approved on 2026-12-07 after these answers: item 1, Inno Setup; item 2, Apache 2.4 (Apache Lounge) + `mod_fcgid` + PHP 8.5 NTS, MySQL 8.4 as a Windows service, no WinSW/NSSM for the core stack.
+
+Left open by these answers: item 3, the Client window shell, Electron versus a smaller option, pending the owner's answer on Client download size (Electron is roughly 100 MB per Client); code signing (certificate availability, whether unsigned is acceptable); ONP IT policy on services, firewall rules, and disabling sleep (test on the owner's two test desktops first, then confirm with ONP IT); the Host Setup helper tool (D-077, Open); and the document editor module for in-system editing, which stays outside the installer.
 
 #### Overlap flagged in the proposal: installer-created admin versus the shipped default administrator (resolved by D-075)
 
@@ -973,20 +988,19 @@ Institution name has the same shape: the app's Institution setup screen already 
 
 #### Still open
 
-D-040 stays **Partially decided** and is not approved. Decided on 2026-12-07: MySQL bundled inside the Host installer with GPL notices and a source offer (D-034 unchanged); no admin or institution-name question in the installer (D-075); Host availability wording, UPS/backup advice, and the Client unreachable message (D-076); PHP 8.5.x bundled; LibreOffice bundled and installed by default on the Host only.
+D-040 is **Partially approved** as of 2026-12-07. Approved on 2026-12-07: item 1, Inno Setup; item 2, Apache 2.4 (Apache Lounge) + `mod_fcgid` + PHP 8.5 NTS with MySQL 8.4 as a native Windows service and no WinSW/NSSM for the core stack. Also decided: MySQL bundled inside the Host installer with GPL notices and a source offer (D-034 unchanged); no admin or institution-name question in the installer (D-075); Host availability wording, UPS/backup advice, and the Client unreachable message (D-076); PHP 8.5.x bundled; LibreOffice bundled and installed by default on the Host only.
 
 Still open:
-- The specific tool picks in items 1-3 (Inno Setup, Apache 2.4 + `mod_fcgid` + PHP, WinSW vs NSSM) stay Proposed; the owner has not approved them.
-- The Client window shell: Electron versus a smaller option, pending the owner's answer on Client download size (Electron is roughly 100 MB per Client).
+- Item 3, the Client window shell: Electron versus a smaller option, pending the owner's answer on Client download size (Electron is roughly 100 MB per Client).
 - Code signing: whether a certificate is available, and whether an unsigned installer is acceptable.
 - ONP IT policy on services, firewall rules, and disabling sleep: test first on the owner's two test desktops, then confirm with ONP IT.
 - The Host Setup helper tool's language and framework: D-077 (Open).
 - The document editor module for in-system editing. Until one is chosen, the Owner edits by download, Word on their own PC, and re-uploads (the D-071 fallback).
 
 - Impacted files/modules: `installer/` (new), `desktop/` (new), `SETUP.md`, `README.md`, `DCMS_Network_Install_Setup.md` (§3.4 item 4 and §3.6/§4.2 wording, amended by D-075 and D-076 but not yet corrected in that file), `reference/PLAN.md` Phase 8.9 (updated by this task), `backend/composer.json` (PHP constraint correction, task 8.9.10).
-- Approved by: partially — project owner recorded answers to items 1-7 on 2026-12-07; the tool picks are not approved
+- Approved by: partially — project owner recorded answers to items 1-7 on 2026-12-07 and approved items 1 and 2 on 2026-12-07; item 3 (Client window shell) is not approved
 - Date: 2026-12-07
-- Status: Partially decided (2026-12-07) — not approved
+- Status: Partially approved (2026-12-07) — items 1-2 approved; item 3 open; items 4-5 as recorded
 
 ### D-075 — Amend the locked Host Setup Config: no admin or institution name in the installer
 
@@ -1005,6 +1019,7 @@ Still open:
 - Approved by: Project owner
 - Date: 2026-12-07
 - Status: Approved; amends `DCMS_Network_Install_Setup.md` §3.4
+- Implementation note (2026-12-09): see D-078 (default IT account username and fixed initial password) and D-079 (username-or-email sign-in). The text above is kept as recorded.
 
 ### D-076 — Amend D-038: Host stays on, UPS and backup advice, Client unreachable message
 
@@ -1039,3 +1054,264 @@ Still open:
 - Approved by: (pending — deferred by the project owner)
 - Date: 2026-12-07
 - Status: Open
+
+### D-078 — Amend D-075: the default IT account `admin` with fixed initial password `1234`
+
+- Decision ID: D-078
+- Question: What exactly is the shipped default IT account — its username, initial password, creation and lifetime rules, and what the installer tells IT about it?
+- Options considered:
+  - (i) Keep D-075 as recorded: username `dcms.admin`, and a temporary password generated by `DefaultAdministratorSeeder` and shown once at seeding time.
+  - (ii) A fixed, documented default: username `admin` with the fixed initial password `1234`, force a password change at first sign-in, and tell IT to change it immediately.
+- Approved decision: option (ii), with these rules:
+  - **The account.** The default IT account is username `admin` with the fixed initial password `1234`, created once at first installation by the database seeder. It can sign in from any PC on the network.
+  - **First sign-in.** Signing in with the default password forces a password change before anything else. The new password must meet the normal password rules and must differ from the default.
+  - **Created once only.** Reinstalling or updating, including reusing an existing `DCMS-Data` folder, must never recreate the account or reset its password.
+  - **Permanence and abuse control.** The account stays permanent — the existing guard (`AdministratorAccountGuard`) prevents deleting or disabling it — and failed sign-ins are rate-limited.
+  - **Install-time instructions.** The installer's final page and the "Give this to IT" summary tell IT to sign in and change the password immediately after installing.
+  - **Recovery.** Console recovery stays available: `dcms:reset-admin-password` from the server console.
+  - **Seed requirement.** The production seed must run `ReferenceDataSeeder`. A plain `migrate --seed` creates no sign-in account at all (`DatabaseSeeder` seeds only the disposable local/testing demo user).
+- Known risk (accepted by the owner): until the password is changed, anyone on the network who knows the default password can sign in first and choose the new password. A Host-PC-only first sign-in rule is a possible later improvement and is not built.
+- Amends: D-075 (username `dcms.admin` and a generated temporary password become username `admin` with the fixed initial password `1234`). The rest of D-075 stands: the installer and Host Setup Config still ask nothing about the administrator, and the institution name still comes only from the First-time institution setup screen. D-007 and D-034 to D-039 are not edited and otherwise stand.
+- Reason: Owner decision on 2026-12-09. One documented default that IT can be told in writing in the installer, instead of a one-time generated value that may be lost between seeding and handover; the forced change, the permanent account, rate limiting, and console recovery keep the exposure bounded.
+- Impacted files/modules (nothing changed by this documentation task): `backend/database/seeders/DefaultAdministratorSeeder.php` (`DEFAULT_USERNAME` and the fixed initial password), tests for the seeder and sign-in (`backend/tests/Feature/DefaultAdministratorTest.php`), `reference/PLAN.md` 8.9.4 and the new 8.9.11, and the future installer final page and "Give this to IT" summary. Known repository contradictions are listed in the PLAN.md 8.9.11 note.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved; amends D-075
+
+### D-079 — Username-or-email sign-in and username rules
+
+- Decision ID: D-079
+- Question: How do users sign in when the default account is a plain word (`admin`) rather than an email address, and what are the username rules?
+- Options considered:
+  - (i) Keep email-only sign-in and make the default account's email the credential (`admin@dcms.local`), leaving usernames a display label.
+  - (ii) One sign-in field that accepts either a username or an email address, with required, lowercased, unique usernames and `admin` reserved for the default administrator.
+- Approved decision: option (ii).
+  - **Sign-in field.** One field labeled "Username or email". Input containing "@" is looked up by email; anything else is looked up by username. The same failure is returned for an unknown account and a wrong password, reworded to "The username, email or password is incorrect." The API accepts `login` and keeps `email` as a temporary alias.
+  - **Username rules.** Required for every user; 3 to 100 characters; letters, digits, dot, underscore or hyphen; no "@"; unique; stored lowercase and looked up lowercase, through one shared validator, so MySQL and SQLite behave the same.
+  - **Reserved name.** The username `admin` is reserved for the default administrator and refused for every other account, including the migration's generated names.
+  - **Rate limiting.** Per normalized identifier + IP, 5 attempts per 60 seconds, plus a looser per-IP limit of 20 attempts per 60 seconds. The per-identifier limit is cleared on success; the per-IP limit counts failures only.
+  - **Default account.** Username `admin`, initial password `1234` (an optional `DCMS_ADMIN_INITIAL_PASSWORD` environment override stays, defaulting to `1234`), created once, never reset or renamed on reinstall or upgrade; an existing `dcms.admin` keeps its name. `must_change_password` stays on and the replacement must meet the normal rules and differ from the default.
+  - **Email.** Stays required and unique on every account.
+- Amends/extends: implements D-078; the earlier D-075 rule that the installer asks nothing about the administrator stands. D-007 and D-034 to D-039 are unchanged.
+- Reason: Owner decision on 2026-12-09. A plain word is what IT can be given in writing, and accepting either identifier in one field avoids a second sign-in screen or forcing every user to remember an internal email address. Lowercasing and one shared validator remove the MySQL/SQLite difference in uniqueness. The reserved `admin` name and the second rate-limit bucket close the two obvious ways the fixed default password could be abused.
+- Impacted files/modules: `backend/database/migrations/2026_12_09_000024_make_username_required_and_sign_in_ready.php`, `backend/app/Support/Username.php`, `backend/app/Models/User.php`, `backend/app/Http/Controllers/AuthController.php`, `backend/app/Http/Controllers/UserAdministrationController.php`, `backend/database/seeders/DefaultAdministratorSeeder.php`, `frontend/src/App.tsx`, `frontend/src/UserAdministration.tsx`, `frontend/src/MyAccount.tsx`, backend feature tests, Playwright specs and helpers, `DCMS_Network_Install_Setup.md` §3.4 note, `installer/poc/manual-checklist.md`.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved; implements D-078
+
+### D-080 — DCMS is for users, not offices; institution setup creates committees
+
+- Decision ID: D-080
+- Question: Should DCMS be organized around offices/departments/divisions/sections, or should the only grouping be a committee?
+- Options considered:
+  - (i) Keep organizational units (offices, departments, divisions, sections) as the primary grouping, with users assigned to units.
+  - (ii) Repurpose organizational_units as committees: a committee has only a name, an active flag, and the setting "May submit directly to MCC" (off by default). Members are NOT added on the committee screen; committee membership is assigned when IT creates or edits a user.
+- Approved decision: option (ii). DCMS is for users, not offices. Institution setup no longer creates offices, departments, divisions, sections or units. The only grouping is a committee.
+- Reason: Owner decision 2026-12-09. The system's only grouping is a committee; all other organizational unit structures are deprecated.
+- Amends/extends: repurposes the organizational unit concept; amends institution setup flow. D-033 (fixed five-step chain) remains unchanged; D-034 to D-039 are unchanged; D-075 administrator signing-in rule stands.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; institution setup screen; user form; document ownership; `reference/PLAN.md` phase mapping.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved
+
+### D-081 — Committee creation in Institution setup
+
+- Decision ID: D-081
+- Question: How are committees created in Institution setup, and what fields does a committee have?
+- Options considered:
+  - (i) Committees have multiple fields (description, members list, role assignments, etc.) and are managed on a dedicated screen.
+  - (ii) A committee has only a name, an active flag, and the setting "May submit directly to MCC" (off by default). Members are NOT added on the committee screen; membership is assigned when IT creates or edits a user.
+- Approved decision: option (ii). A committee has only a name, an active flag and the setting "May submit directly to MCC" (off by default). Members are NOT added on the committee screen.
+- Reason: Owner decision 2026-12-09. Minimal committee structure keeps the screen simple and avoids duplicating role-assignment scope.
+- Amends/extends: committee screen in institution setup; D-033 five-step chain remains the workflow for all documents.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; institution setup screen; UserAdministration form.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved
+
+### D-082 — Committee membership assigned when IT creates/edits a user
+
+- Decision ID: D-082
+- Question: How is a user's committee membership determined, and is it required?
+- Options considered:
+  - (i) Users select their committee(s) on a self-service form; committee is optional.
+  - (ii) IT assigns committee membership when creating or editing a user; the committee question is required only for users who hold a Process Owner or Reviewer role. KMT, MCC, the system administrator and other institution-wide roles belong to no committee. A user with no committee cannot own documents.
+- Approved decision: option (ii). Committee membership is assigned when IT creates or edits a user. The user form asks which committee or committees the user belongs to and the user's role in each (Process Owner and/or Reviewer). A user can belong to several committees. The committee question is required only for users who hold a Process Owner or Reviewer role. KMT, MCC, the system administrator and other institution-wide roles belong to no committee. A user with no committee cannot own documents.
+- Reason: Owner decision 2026-12-09. Committee assignment is an IT responsibility; the requirement is scoped to roles that need it; no committee = no document ownership.
+- Amends/extends: user form; role assignment scope; document ownership rules. D-033 workflow unchanged; D-075 administrator rule stands.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; user form; `backend/app/Models/User.php`; `backend/app/Http/Controllers/UserAdministrationController.php`.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved
+
+### D-083 — Document belongs to one committee; Owner/Reviewer roles
+
+- Decision ID: D-083
+- Question: How does document ownership relate to committee membership, and what are the Owner/Reviewer responsibilities?
+- Options considered:
+  - (i) Documents can belong to multiple committees; Owner and Reviewer roles are global.
+  - (ii) Every document belongs to one committee. The committee's members with the Process Owner role are the Owners; those with the Reviewer role perform Division: Review in the normal flow.
+- Approved decision: option (ii). Every document belongs to one committee. The committee's members with the Process Owner role are the Owners; those with the Reviewer role perform Division: Review in the normal flow.
+- Reason: Owner decision 2026-12-09. Document ownership is scoped to a single committee; the Reviewer role performs the division review step as in the normal five-step chain.
+- Amends/extends: document-to-committee mapping; D-033 five-step chain (Division: Review step applies within committee); D-075 administrator rule stands.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; document ownership; workflow service; `reference/PLAN.md`.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved
+
+### D-084 — Direct path choice when "May submit directly to MCC" is enabled
+
+- Decision ID: D-084
+- Question: What happens when a committee has "May submit directly to MCC" enabled, and how does the submitter choose between paths?
+- Options considered:
+  - (i) The direct path is always used; no choice is presented.
+  - (ii) When a committee has "May submit directly to MCC" on, an Owner in that committee chooses at submit time between the normal flow and the direct path. When it is off, the normal flow only.
+- Approved decision: option (ii). When a committee has "May submit directly to MCC" on, an Owner in that committee chooses at submit time between the normal flow and the direct path. When it is off, the normal flow only.
+- Reason: Owner decision 2026-12-09. The direct path is an optional submit-time choice, not an automatic override; the default (off) preserves the normal five-step chain.
+- Amends/extends: submit control in the user form; D-033 normal flow is the default (off); direct path is available when the setting is on.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; submit control; user form; workflow service.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved
+
+### D-085 — Normal flow unchanged
+
+- Decision ID: D-085
+- Question: Is the normal five-step approval flow unchanged when committees and the direct path are introduced?
+- Options considered:
+  - (i) The normal flow is modified or replaced by committee-based routing.
+  - (ii) The normal flow is unchanged: Owner submits, Division: Review, KMT: Format Review, MCC: Approval, KMT: Registration and Archiving.
+- Approved decision: option (ii). The normal flow is unchanged: Owner submits, Division: Review, KMT: Format Review, MCC: Approval, KMT: Registration and Archiving.
+- Reason: Owner decision 2026-12-09. Committees and the direct path choice do not alter the default five-step chain; they add optional behavior around it.
+- Amends/extends: D-033 fixed five-step chain remains the default; committee behavior is additive only.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; workflow service; SPEC.md; D-033 unchanged.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved
+
+### D-086 — Direct path: MCC approves in one step, then KMT registration
+
+- Decision ID: D-086
+- Question: What happens under the direct path when "May submit directly to MCC" is enabled?
+- Options considered:
+  - (i) The direct path skips all steps and the document is immediately released by the MCC approval, with no registration.
+  - (ii) The direct path skips Division: Review and KMT: Format Review only. The MCC approves in one step, and KMT: Registration and Archiving still registers and archives the version exactly like the normal flow.
+- Approved decision: option (ii). When the submitting committee has "May submit directly to MCC" enabled and the Owner chooses the direct path, the version skips Division: Review and KMT: Format Review and goes straight to MCC: Approval. The MCC reviews and approves in one step; the owner may also return or reject with a reason, as at the normal MCC step. The MCC approval does **not** release the document. It moves the version to KMT: Registration and Archiving (`workflow_step = kmt_release`) with status `approved`, exactly like the normal approval step. Registration records the Rev label, version code, effective date, retention and next review date, and supersedes the prior release. The Rev label and registration date are not written at approval.
+- Reason: Owner decision 2026-12-09. The direct path removes the two review steps that a committee that may already deal directly with the MCC does not need; it does not remove the control that assigns the official Rev label and records the release. Approval stays separate from registration (D-040, D-042). Keeping the same terminal step means the audit trail, the Document Control Register and the distribution rules are identical for both paths.
+- Amends/extends: D-084 (choice of path at submit time) and D-085 (normal flow unchanged). The direct path is an additive branch of the fixed five-step chain; D-033 is not replaced. Implements the registration control from D-040 and D-042 for direct-path documents.
+- Behaviour details:
+  - The submit audit trail records that the owner sent the version directly to the MCC, by name, with `direct_path = true` (`document.submission.direct_to_mcc`); the workflow start event also carries `direct_path = true`.
+  - The automated submission checks still run at submit time and their findings stay visible to the MCC at the approval screen; a hard block cannot be bypassed by using the direct path.
+  - The MCC approval audit event carries `direct_path = true` so reports can tell the two approval routes apart.
+  - A returned or rejected direct-path version goes back to the Owner at pass start; resubmitting keeps the same avenue (direct again when the choice is still offered).
+  - Only a system administrator can release or reassign a stuck Reviewer (D-087); that does not change the direct path.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; `backend/app/Services/DocumentWorkflowService.php` (`STEP_DIRECT_MCC`, `beginDirectMcc()`, transition map); `backend/app/Http/Controllers/DocumentLifecycleController.php`; `frontend/src/DocumentRegistry.tsx`; `DCMS_AI_Development_Pack/specifications/SPEC.md`, `ROLES_AND_PERMISSIONS.md`, `workflows/DOCUMENT_LIFECYCLE.md`, `architecture/DATABASE_SCHEMA.md`; `reference/PLAN.md` Phase 9.
+- Approved by: Project owner
+- Date: 2026-12-09
+- Status: Approved
+
+### D-087 — System administrator may release or reassign a stuck Reviewer
+
+- Decision ID: D-087
+- Question: What happens when the Reviewer assigned to a document can no longer act (for example the account is deactivated, or the Reviewer was removed from the committee), so the document is stuck?
+- Options considered:
+  - (i) Nobody can free the document; it stays stuck with the unavailable Reviewer.
+  - (ii) A system administrator may release or reassign the stuck Reviewer assignment, with a reason and an audit event.
+- Approved decision: option (ii). Only a system administrator may release or reassign a genuinely stuck Reviewer (account inactive, or no active Reviewer assignment on the owning committee). The action requires a reason, is recorded as `document.reviewer.released` or `document.reviewer.reassigned`, and is the only route that frees a reserved Reviewer outside the normal forward/return flow (D-082).
+- Reason: Owner rule C in the fix-pass instructions. A deactivated or removed Reviewer must not deadlock a committee's documents, but freeing a Reviewer is an administrative override, so it is limited to system administrators, to genuinely stuck assignments, and to reasoned, audited actions.
+- Amends/extends: D-082 (one document per Reviewer; reviewer busy until forwarded to KMT). The direct path (D-086) is unchanged.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; `backend/app/Services/DocumentLifecycleService.php` (`releaseReviewer()`); `backend/app/Http/Controllers/DocumentLifecycleController.php`; `backend/routes/api.php` (`POST /api/admin/documents/{document}/versions/{documentVersion}/reviewer`); `backend/tests/Feature/FixedDocumentWorkflowTest.php`.
+- Approved by: Project owner
+- Date: 2026-12-10
+- Status: Approved
+
+### D-088 — KMT may download or print registered documents
+
+- Decision ID: D-088
+- Question: Who may download a registered document file, and how does KMT take the registered copy for archiving or printing?
+- Options considered:
+  - (i) Nobody downloads registered files; every role only previews them in DCMS (the previous behaviour under PLAN Prompt 2 F.1).
+  - (ii) KMT: Registration and Archiving may download released or superseded (registered) versions from the register and print them from the preview; all other download rules stay unchanged.
+- Approved decision: option (ii). Holders of `document.release.registered` may download a version in `released` or `superseded` status — directly from the register version card ("Download registered document") or from the preview dialog, which also offers "Print registered document". The download serves the exact stored file as an attachment after SHA-256 verification and writes a `document.downloaded_registered` audit event. It does not depend on the editor-provider setting. The Owner's edit download is unchanged (Process Owner only, Drafting/Returned only, editor provider `none`, `document.downloaded_for_edit`), and Reviewer, MCC, and staff still never download.
+- Reason: Owner decision 2026-12-10. KMT: Registration and Archiving owns the registered archive; it must be able to choose a registered document and download or print the official copy instead of previewing only.
+- Amends/extends: PLAN Prompt 2 F.1/F.2 ("Nobody else can download" / "no downloads at all") now applies to edit downloads and unregistered files; the registered KMT download is a separate right. No change to registration itself (D-042, D-086) or to preview permissions.
+- Impacted files/modules: `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md`; `backend/app/Services/DocumentPermissionPolicy.php` (`canDownloadRegistered()`); `backend/app/Http/Controllers/DocumentFileDownloadController.php` (download/context, `document.downloaded_registered`); `backend/app/Services/DocumentLifecycleService.php` (`download` available action); `frontend/src/DocumentRegistry.tsx`, `frontend/src/api.ts`; `backend/tests/Feature/DocumentDownloadFallbackTest.php`; `frontend/e2e/registry-permissions.spec.ts`; `specifications/ROLES_AND_PERMISSIONS.md`; `workflows/DOCUMENT_LIFECYCLE.md`; `reference/PLAN.md`.
+- Approved by: Project owner
+- Date: 2026-12-10
+- Status: Approved
+
+### D-089 — Setup completion is computed from stored data
+
+- Decision ID: D-089
+- Question: How does DCMS decide that first-time institution setup is finished, and does that decision ever revert?
+- Options considered:
+  - (i) Keep a manually set flag or a fixed checklist in the interface; the flag can be set or cleared independently of the data.
+  - (ii) Compute completion in one backend service (`SetupStatus`) from four stored facts: the institution name exists, at least one active committee exists, at least one active non-administrator account exists, and the Host network choice was checked and recorded. When all four are true, write `institutions.setup_completed_at` once and never clear it.
+- Approved decision: option (ii). Completion is derived from data, exposed to the administrator as a per-item done/not-done checklist at `GET /api/admin/setup-status`, and recorded once in `setup_completed_at`. A later data change (for example deactivating a committee) does not make the system look uninstalled again.
+- Reason: Owner decision 2026-12-11. The old screen showed a hard-coded "Setup required" label and a fixed `0 / 3` count that never changed after data was entered, so the banner could not be trusted. One computed service gives one source of truth and a checklist the administrator can act on.
+- Amends/extends: the institution setup screen introduced under D-080/D-081. No workflow, role, or installer decision is changed.
+- Impacted files/modules: `backend/app/Services/SetupStatus.php`; `backend/app/Http/Controllers/SetupStatusController.php`; `backend/routes/api.php`; `backend/database/migrations/2026_12_11_000028_add_setup_completion_to_institutions.php`; `backend/app/Models/Institution.php`; `backend/app/Http/Controllers/HostNetworkController.php`; `frontend/src/App.tsx`; `frontend/src/InstitutionConfiguration.tsx`; `frontend/src/api.ts`; `backend/tests/Feature/InstitutionSetupAccessTest.php`; `backend/tests/TestCase.php`.
+- Approved by: Project owner
+- Date: 2026-12-11
+- Status: Approved
+
+### D-090 — Only the default administrator signs in until setup is complete
+
+- Decision ID: D-090
+- Question: Who may sign in and use DCMS before first-time setup is complete?
+- Options considered:
+  - (i) Everyone may sign in, and only the interface warns that setup is unfinished.
+  - (ii) Until `setup_completed_at` is set, only a system administrator may sign in. Every other account is refused at sign-in and on every authenticated request with the plain message "System is not ready yet. Please contact IT." The administrator lands on the setup screen and, after the forced first password change of D-078, completes setup. Normal sign-in opens for everyone once setup is recorded.
+- Approved decision: option (ii), enforced on the server in the sign-in endpoint and in middleware on the whole authenticated route group, not only in the interface.
+- Reason: Owner decision 2026-12-11. A fresh install holds reference data but no institution, committee, or staff accounts, so letting staff sign in produces empty screens and misleading errors. Gating on the server makes the rule real even if the interface is bypassed.
+- Amends/extends: applies the D-078 default administrator and D-079 sign-in rules. D-075 (installer asks nothing) is unchanged.
+- Impacted files/modules: `backend/app/Http/Middleware/EnsureSetupComplete.php`; `backend/bootstrap/app.php`; `backend/routes/api.php`; `backend/app/Http/Controllers/AuthController.php`; `backend/tests/Feature/InstitutionSetupAccessTest.php`; `backend/tests/TestCase.php`; `backend/database/seeders/LocalPhase8DemoSeeder.php` (demo databases are a finished install); `frontend/src/App.tsx`.
+- Approved by: Project owner
+- Date: 2026-12-11
+- Status: Approved
+
+### D-091 — Database location stays in the Host Setup config
+
+- Decision ID: D-091
+- Question: Is the database location chosen or changed from the web Institution setup screen?
+- Options considered:
+  - (i) Add a database-location field to the web setup screen.
+  - (ii) Keep the database location in the Host Setup config (installer step with Browse, D-036) and show the current location in the application as read-only text only.
+- Approved decision: option (ii). No database-location input is added to the web Institution setup. The administrator can read the current database location from the setup status response; it is display-only and cannot be edited there. Moving the database after install remains the admin-only maintenance action recorded under D-036.
+- Reason: Owner decision 2026-12-11. The database location is a Host installation concern with drive-type, free-space, and service-restart rules that the web form cannot enforce; duplicating it would create two sources of truth.
+- Amends/extends: D-036 (data folder and Browse rules) is unchanged; this confirms it for the web setup screen.
+- Impacted files/modules: `backend/app/Http/Controllers/SetupStatusController.php` (`database` payload); `frontend/src/InstitutionConfiguration.tsx` (read-only line); `frontend/src/api.ts`.
+- Approved by: Project owner
+- Date: 2026-12-11
+- Status: Approved
+
+### D-092 — No developer-facing text in the production interface
+
+- Decision ID: D-092
+- Question: May the production interface show internal decision IDs, database or seeding instructions, phase labels, configuration keys, route or API names, and debug notes?
+- Options considered:
+  - (i) Allow internal notes in the interface for traceability.
+  - (ii) Keep the production interface in plain language: no decision IDs, seeder or migration instructions, phase/step labels, configuration keys, route or API names, or debug notes. Internal identifiers stay in code, comments, and governance documents. Text needed only for diagnosis appears only when `APP_DEBUG` is on.
+- Approved decision: option (ii). The interface uses plain language for end users; internal references are removed from labels, help text, and error messages. Where diagnostic detail is retained it is code-level or gated by `APP_DEBUG`, never shown in the normal production interface.
+- Reason: Owner decision 2026-12-11. Decision IDs and seeding instructions mean nothing to ONP staff and expose internal process detail in an institutional system.
+- Amends/extends: no functional behavior; presentation rule for every screen and API message.
+- Impacted files/modules: `frontend/src/DocumentConfiguration.tsx`; `frontend/src/UserAdministration.tsx`; `frontend/src/App.tsx`; `backend/app/Http/Controllers/DocumentLifecycleController.php`; `backend/app/Services/OperationalRecordsService.php`; `backend/database/seeders/OnpRolePermissionSeeder.php`; `frontend/src/InstitutionConfiguration.tsx`.
+- Approved by: Project owner
+- Date: 2026-12-11
+- Status: Approved
+
+### D-093 — DCMS ships institution-neutral; no institution data is preloaded
+
+- Decision ID: D-093
+- Question: May a fresh DCMS installation ship with Ospital ng Palawan (ONP) institution-specific data already seeded?
+- Options considered:
+  - (i) Keep the ONP institution row, code lists, committee names, office codes, and role job titles in the default seed so a new install resembles the source institution.
+  - (ii) Ship institution-neutral. A fresh install creates only the configurable roles/permissions and the default administrator, plus one empty institution row flagged incomplete. Institution name, short name, facility type, committees, units, document types, and code components are entered by the administrator in Institution setup.
+- Approved decision: option (ii). No ONP institution name, short name, code list, committee, unit, document type, sample user, or ONP job title is created or displayed by a fresh install. The seeded role codes stay stable, but role display names are generic and editable (Final Approver, Document Control, Process Owner, Reviewer, Unit Chief, Supervisor, and the committees). Permission descriptions no longer name ONP roles or forms. Setup gating (D-089 to D-092) is unchanged: the administrator signs in to an empty institution, sees the setup checklist, and other accounts stay blocked until setup completes.
+- ONP source material and sample records are preserved as reference and test fixtures. `DemoInstitutionSeeder` loads the ONP code-list source plus the fictional local demo data and is never run by migrations, the installer, or a plain `db:seed`. `ReferenceDataSeeder` now seeds only `OnpRolePermissionSeeder` and `DefaultAdministratorSeeder`.
+- Reason: Owner decision 2026-12-11. A hospital-specific system cannot ship another institution's identity, codes, or job titles as its defaults; doing so would misrepresent a new installation's records.
+- Amends/extends: D-078 (default administrator unchanged), D-089 to D-092 (setup gate and admin-only setup unchanged), and D-019 to D-021 (ONP code rules remain reference material, not preloaded data).
+- Impacted files/modules: `backend/database/migrations/2026_11_12_000003_create_institution_and_organizational_units.php`; `backend/database/seeders/ReferenceDataSeeder.php`; `backend/database/seeders/OnpRolePermissionSeeder.php`; `backend/database/seeders/DemoInstitutionSeeder.php` (new); `backend/database/seeders/OnpCodeListSeeder.php`; `backend/app/Http/Controllers/DocumentRegistryController.php`; `backend/app/Console/Commands/DevAccount.php`; `backend/.env.example`; `frontend/index.html`; `frontend/public/favicon.svg`; `frontend/src/App.tsx`; `frontend/src/DocumentRegistry.tsx`; `frontend/e2e/*`; `installer/dcms.iss`; `installer/build-payload.ps1`; `installer/poc/httpd.conf.template`.
+- Approved by: Project owner
+- Date: 2026-12-11
+- Status: Approved

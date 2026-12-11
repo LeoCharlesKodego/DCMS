@@ -24,21 +24,22 @@ class DocumentFileDownloadController extends Controller
         $version = $documentFile->version()->with('document')->firstOrFail();
         $document = $version->document;
 
-        // Only the Process Owner may download, and only while Drafting or
-        // Returned, and only when the editor provider is 'none'.
-        abort_unless(
-            $policy->canDownloadForEdit($request->user(), $version),
-            403,
-            'You may not download this document.',
-        );
+        // Two download rights, never overlapping: the Process Owner downloads
+        // for editing while Drafting/Returned (editor provider 'none'), and
+        // KMT: Registration and Archiving downloads registered versions
+        // (released/superseded) for archiving or printing (D-088).
+        $forEdit = $policy->canDownloadForEdit($request->user(), $version);
+        $registered = $policy->canDownloadRegistered($request->user(), $version);
+        abort_unless($forEdit || $registered, 403, 'You may not download this document.');
 
         // Write an audit event per download. Do not modify the file.
         $audit->record('document_file', $documentFile->id, $document, $request->user(),
-            'document.downloaded_for_edit', null, null, null, [
+            $forEdit ? 'document.downloaded_for_edit' : 'document.downloaded_registered', null, null, null, [
                 'document_version_id' => $version->id,
                 'document_file_id' => $documentFile->id,
                 'media_type' => $documentFile->media_type,
                 'original_filename' => $documentFile->original_filename,
+                'download_kind' => $forEdit ? 'edit' : 'registered',
             ]);
 
         return $storage->download($documentFile);
@@ -54,11 +55,9 @@ class DocumentFileDownloadController extends Controller
         $version = $documentFile->version()->with('document')->firstOrFail();
         $document = $version->document;
 
-        abort_unless(
-            $policy->canDownloadForEdit($request->user(), $version),
-            403,
-            'You may not download this document.',
-        );
+        $forEdit = $policy->canDownloadForEdit($request->user(), $version);
+        $registered = $policy->canDownloadRegistered($request->user(), $version);
+        abort_unless($forEdit || $registered, 403, 'You may not download this document.');
 
         // Fonts are informational and only readable from DOCX. Any failure to
         // read them must not block the download decision.
@@ -72,7 +71,8 @@ class DocumentFileDownloadController extends Controller
         }
 
         return [
-            'can_download_for_edit' => true,
+            'can_download_for_edit' => $forEdit,
+            'can_download_registered' => $registered,
             'detected_fonts' => $fonts,
         ];
     }

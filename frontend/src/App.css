@@ -289,6 +289,12 @@ h1 em { color: var(--seal); font-weight: 500; }
 .empty-activity > span { max-width: 280px; margin-top: 5px; color: var(--ink-muted); font-size: var(--text-xs); line-height: 1.6; }
 .setup-progress { color: var(--ink-muted); font-size: var(--text-xs); }
 .setup-progress span { color: var(--seal); font-weight: 750; }
+.setup-checklist { margin: 4px 0 12px; padding: 0; list-style: none; }
+.setup-checklist li { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--rule); font-size: var(--text-sm); }
+.setup-checklist li:last-child { border-bottom: 0; }
+.setup-checklist li small { margin-inline-start: auto; color: var(--ink-muted); font-size: var(--text-xs); }
+.setup-checklist-mark { inline-size: 18px; text-align: center; font-weight: 750; color: var(--ink-muted); }
+.setup-checklist li.is-done .setup-checklist-mark, .setup-checklist li.is-done small { color: var(--seal); }
 .setup-steps { margin: 15px -5px 0; }
 .setup-step { display: flex; width: 100%; align-items: center; gap: 11px; padding: 10px 5px; border: 0; border-bottom: 1px solid var(--rule); background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .setup-step:last-child { border-bottom: 0; }

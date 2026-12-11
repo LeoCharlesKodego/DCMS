@@ -153,7 +153,7 @@ class DocumentRegistryAccessTest extends TestCase
 
     private function releasedDocumentWithDistribution(OrganizationalUnit $unit): Document
     {
-        Institution::query()->create(['name' => 'Ospital ng Palawan', 'short_name' => 'ONP', 'timezone' => 'Asia/Manila']);
+        Institution::query()->findOrFail(1)->update(['name' => 'Sample Hospital', 'short_name' => 'SH', 'timezone' => 'Asia/Manila']);
         $kmt = $this->userForRole('KMT', 'Registry KMT');
         $recipient = User::query()->create([
             'name' => 'Distribution Recipient',

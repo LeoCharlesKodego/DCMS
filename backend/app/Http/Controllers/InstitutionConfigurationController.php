@@ -68,6 +68,8 @@ class InstitutionConfigurationController extends Controller
             'parent_id' => ['nullable', 'integer', 'exists:organizational_units,id'],
             'name' => ['required', 'string', 'max:180'],
             'unit_type' => ['required', 'string', 'max:80'],
+            'is_committee' => ['sometimes', 'boolean'],
+            'direct_to_mcc' => ['sometimes', 'boolean'],
         ]);
         $this->validateParent($data['parent_id'] ?? null);
         $unit = OrganizationalUnit::query()->create($data + ['is_active' => true]);
@@ -83,6 +85,8 @@ class InstitutionConfigurationController extends Controller
             'parent_id' => ['sometimes', 'nullable', 'integer', 'exists:organizational_units,id'],
             'name' => ['required', 'string', 'max:180'],
             'unit_type' => ['required', 'string', 'max:80'],
+            'is_committee' => ['sometimes', 'boolean'],
+            'direct_to_mcc' => ['sometimes', 'boolean'],
             'is_active' => ['required', 'boolean'],
         ]);
 
@@ -155,6 +159,8 @@ class InstitutionConfigurationController extends Controller
             'parent_name' => $unit->parent?->name,
             'name' => $unit->name,
             'unit_type' => $unit->unit_type,
+            'is_committee' => $unit->is_committee,
+            'direct_to_mcc' => $unit->direct_to_mcc,
             'is_active' => $unit->is_active,
         ];
     }

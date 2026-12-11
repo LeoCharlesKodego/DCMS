@@ -174,7 +174,7 @@ export default function DocumentConfiguration() {
       <div className="document-config-intro">
         <span className="placeholder-kicker">CONFIGURABLE REGISTRY VALUES</span>
         <p>Manage the type labels and category tree used by the document registry. These settings do not grant review or approval authority.</p>
-        <p className="document-config-note">Document type codes are stored as entered. Code rules and uniqueness remain open under D-019; no ONP codes are preloaded.</p>
+        <p className="document-config-note">Document type codes are stored exactly as you enter them.</p>
       </div>
 
       {error && <p className="auth-error config-message" role="alert">{error}</p>}

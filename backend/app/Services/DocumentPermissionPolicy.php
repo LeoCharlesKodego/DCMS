@@ -85,9 +85,11 @@ class DocumentPermissionPolicy
     /**
      * Whether the given user may download the document file for editing.
      *
-     * Only the Process Owner of the document may download, and only while the
-     * version is Drafting or Returned, and only when the editor provider is
-     * 'none'. Reviewer, KMT, MCC, and authorized staff never download.
+     * Only the Process Owner of the document may download for editing, and
+     * only while the version is Drafting or Returned, and only when the
+     * editor provider is 'none'. Reviewer, KMT, MCC, and authorized staff
+     * never download for editing (KMT may download registered versions;
+     * see canDownloadRegistered()).
      */
     public function canDownloadForEdit(User $user, DocumentVersion $version): bool
     {
@@ -100,6 +102,24 @@ class DocumentPermissionPolicy
         }
 
         return $this->isEditorProviderNone();
+    }
+
+    /**
+     * Whether the given user may download a registered document file.
+     *
+     * Owner decision (D-088): KMT: Registration and Archiving may download a
+     * registered (released or superseded) version from the register, so the
+     * registered copy can be archived or printed. This is independent of the
+     * editor provider, which only gates the Owner's edit download. Nobody
+     * else downloads registered files; unregistered files stay Owner-only.
+     */
+    public function canDownloadRegistered(User $user, DocumentVersion $version): bool
+    {
+        if ($this->stageFor($version) !== self::STAGE_REGISTERED) {
+            return false;
+        }
+
+        return $this->authorization->allows($user, 'document.release.registered');
     }
 
     private function isOwner(User $user, DocumentVersion $version): bool
@@ -158,10 +178,21 @@ class DocumentPermissionPolicy
         $step = $version->workflow_step;
 
         return match ($step) {
-            \App\Services\DocumentWorkflowService::STEP_DIVISION_HEAD => $this->authorization->allows($user, 'document.review.division_head', $unitId),
+            \App\Services\DocumentWorkflowService::STEP_DIVISION_HEAD => $this->isDivisionHeadReviewer($user, $version, $unitId),
             \App\Services\DocumentWorkflowService::STEP_KMT_VERIFICATION => $this->authorization->allows($user, 'document.submission.verify', $unitId),
             \App\Services\DocumentWorkflowService::STEP_MCC_APPROVAL => $this->authorization->allows($user, 'document.master_copy.approve.manual_sop_guideline', $unitId),
+            \App\Services\DocumentWorkflowService::STEP_DIRECT_MCC => $this->authorization->allows($user, 'document.master_copy.approve.manual_sop_guideline', $unitId),
             default => false,
         };
+    }
+
+    /** Division: Review may be assigned to a specific reviewer (cross-committee allowed). */
+    private function isDivisionHeadReviewer(User $user, DocumentVersion $version, int $unitId): bool
+    {
+        if ($version->reviewer_id !== null) {
+            return (int) $user->id === (int) $version->reviewer_id;
+        }
+
+        return $this->authorization->allows($user, 'document.review.division_head', $unitId);
     }
 }

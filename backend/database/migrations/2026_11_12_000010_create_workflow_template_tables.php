@@ -32,7 +32,7 @@ return new class extends Migration
             $table->foreignId('published_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('published_at')->nullable();
             $table->timestamps();
-            $table->unique(['workflow_template_id', 'version_no']);
+            $table->unique(['workflow_template_id', 'version_no'], 'workflow_template_version_no_unique');
             $table->index(['document_type_id', 'category_id', 'organizational_unit_id', 'trigger_event', 'status'], 'workflow_version_applicability_idx');
         });
 
@@ -48,7 +48,7 @@ return new class extends Migration
             $table->boolean('is_mandatory')->default(true);
             $table->unsignedSmallInteger('required_decisions')->default(1);
             $table->timestamps();
-            $table->unique(['workflow_template_version_id', 'stage_key']);
+            $table->unique(['workflow_template_version_id', 'stage_key'], 'workflow_template_stage_key_unique');
             $table->index(['workflow_template_version_id', 'action_type', 'stage_order'], 'workflow_stage_action_order_idx');
         });
 

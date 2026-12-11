@@ -3,23 +3,27 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Support\Username;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Creates the one permanent IT administrator account.
+ * Creates the one permanent IT administrator account (D-078).
  *
  * The row is found by is_default_admin, never by username or email, so renaming
  * the account cannot produce a second default administrator. An existing default
  * administrator is never updated: its password, name, username and email are left
- * exactly as they are.
+ * exactly as they are, including an older dcms.admin name after an upgrade.
+ *
+ * The username "admin" is reserved for this account (D-079); the seeder refuses
+ * to run when another account already holds it.
  */
 class DefaultAdministratorSeeder extends Seeder
 {
-    public const DEFAULT_USERNAME = 'dcms.admin';
+    public const DEFAULT_USERNAME = 'admin';
     public const DEFAULT_NAME = 'DCMS Default Administrator';
     public const DEFAULT_EMAIL = 'admin@dcms.local';
+    public const DEFAULT_INITIAL_PASSWORD = '1234';
 
     public function run(): void
     {
@@ -29,7 +33,7 @@ class DefaultAdministratorSeeder extends Seeder
             return;
         }
 
-        $username = $this->setting('DCMS_ADMIN_USERNAME', self::DEFAULT_USERNAME);
+        $username = Username::normalize(self::DEFAULT_USERNAME);
         $name = $this->setting('DCMS_ADMIN_NAME', self::DEFAULT_NAME);
         $email = mb_strtolower($this->setting('DCMS_ADMIN_EMAIL', self::DEFAULT_EMAIL));
 
@@ -48,12 +52,14 @@ class DefaultAdministratorSeeder extends Seeder
         }
 
         if (User::query()->where('username', $username)->exists()) {
-            throw new RuntimeException('The username '.$username.' is already used by another account. Set DCMS_ADMIN_USERNAME to a free name.');
+            throw new RuntimeException(
+                'The reserved username "'.$username.'" is already used by another account. '
+                .'Rename that account (or remove it) before seeding the default administrator.'
+            );
         }
 
-        $initialPassword = (string) env('DCMS_ADMIN_INITIAL_PASSWORD', '');
-        $generated = $initialPassword === '';
-        $password = $generated ? Str::password(24) : $initialPassword;
+        $initialPassword = trim((string) env('DCMS_ADMIN_INITIAL_PASSWORD', ''));
+        $password = $initialPassword !== '' ? $initialPassword : self::DEFAULT_INITIAL_PASSWORD;
 
         User::create([
             'name' => $name,
@@ -66,16 +72,7 @@ class DefaultAdministratorSeeder extends Seeder
             'must_change_password' => true,
         ]);
 
-        if ($generated) {
-            $output = $this->command?->getOutput();
-            $output?->writeln('');
-            $output?->writeln('<comment>Default administrator: '.$username.' / '.$email.'</comment>');
-            $output?->writeln('<comment>Temporary password (shown once, stored only as a hash): '.$password.'</comment>');
-            $output?->writeln('<comment>It must be replaced at first sign-in.</comment>');
-            $output?->writeln('');
-        } else {
-            $this->command?->getOutput()->writeln('<info>Default administrator created with the password from DCMS_ADMIN_INITIAL_PASSWORD.</info>');
-        }
+        $this->command?->getOutput()->writeln('<info>Default administrator created with username "'.$username.'". It must be replaced at first sign-in.</info>');
     }
 
     private function setting(string $key, string $default): string

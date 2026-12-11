@@ -814,6 +814,175 @@ class FixedDocumentWorkflowTest extends TestCase
             ->assertUnauthorized();
     }
 
+    public function test_a_direct_to_mcc_approval_ends_at_kmt_registration_like_the_normal_flow(): void
+    {
+        $fixture = $this->fixture();
+        $fixture['unit']->update(['direct_to_mcc' => true]);
+        $version = $fixture['document']->versions()->create([
+            'sequence_no' => 2,
+            'status' => 'draft',
+            'workflow_step' => null,
+            'workflow_pass_no' => 0,
+            'created_by_user_id' => $fixture['owner']->id,
+        ]);
+        $workflow = app(DocumentWorkflowService::class);
+
+        // No Reviewer chosen: the committee may submit directly to MCC.
+        $workflow->begin($version, $fixture['document'], $fixture['owner']);
+
+        $direct = $version->fresh();
+        $this->assertSame('submitted', $direct->status);
+        $this->assertSame(DocumentWorkflowService::STEP_DIRECT_MCC, $direct->workflow_step);
+        $this->assertNull($direct->reviewer_id);
+        $this->assertDatabaseHas('audit_events', [
+            'document_id' => $fixture['document']->id,
+            'actor_user_id' => $fixture['owner']->id,
+            'event_type' => 'document.submission.direct_to_mcc',
+        ]);
+
+        $workflow->recordDecision($direct, $fixture['mcc'], 'approved');
+
+        $approved = $version->fresh();
+        $this->assertSame('approved', $approved->status);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_REGISTRATION, $approved->workflow_step);
+        $this->assertNotSame('released', $approved->status);
+        $this->assertNull($approved->revision_label);
+        $this->assertDatabaseHas('audit_events', [
+            'document_id' => $fixture['document']->id,
+            'actor_user_id' => $fixture['mcc']->id,
+            'event_type' => 'workflow.approved',
+        ]);
+    }
+
+    public function test_a_returned_document_keeps_its_reviewer_and_blocks_another_submission_to_them(): void
+    {
+        $fixture = $this->fixture();
+        $fixture['version']->update(['reviewer_id' => $fixture['divisionHead']->id]);
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['divisionHead'], 'returned_for_revision', 'Fix the scope section.');
+
+        $returned = $fixture['version']->fresh();
+        $this->assertSame('returned_for_revision', $returned->status);
+        $this->assertSame($fixture['divisionHead']->id, $returned->reviewer_id);
+
+        $other = $fixture['document']->versions()->create([
+            'sequence_no' => 2,
+            'status' => 'draft',
+            'workflow_step' => null,
+            'workflow_pass_no' => 0,
+            'created_by_user_id' => $fixture['owner']->id,
+        ]);
+
+        try {
+            $workflow->begin($other, $fixture['document'], $fixture['owner'], $fixture['divisionHead']->id);
+            $this->fail('A Reviewer holding a returned document must not accept a second submission.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $this->assertSame('draft', $other->fresh()->status);
+    }
+
+    public function test_a_resubmission_goes_back_to_the_same_reviewer(): void
+    {
+        $fixture = $this->fixture();
+        $fixture['version']->update(['reviewer_id' => $fixture['divisionHead']->id]);
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['divisionHead'], 'returned_for_revision', 'Fix the revision history.');
+        $returned = $fixture['version']->fresh();
+
+        try {
+            $workflow->begin($returned, $fixture['document'], $fixture['owner'], $fixture['kmt']->id);
+            $this->fail('A resubmission must not swap in a different Reviewer.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $workflow->begin($returned, $fixture['document'], $fixture['owner']);
+
+        $resubmitted = $fixture['version']->fresh();
+        $this->assertSame(2, (int) $resubmitted->workflow_pass_no);
+        $this->assertSame('submitted', $resubmitted->status);
+        $this->assertSame(DocumentWorkflowService::STEP_DIVISION_HEAD, $resubmitted->workflow_step);
+        $this->assertSame($fixture['divisionHead']->id, $resubmitted->reviewer_id);
+    }
+
+    public function test_forwarding_to_kmt_frees_the_reviewer(): void
+    {
+        $fixture = $this->fixture();
+        $fixture['version']->update(['reviewer_id' => $fixture['divisionHead']->id]);
+        $workflow = app(DocumentWorkflowService::class);
+
+        $workflow->recordDecision($fixture['version']->fresh(), $fixture['divisionHead'], 'reviewed');
+
+        $forwarded = $fixture['version']->fresh();
+        $this->assertSame('in_review', $forwarded->status);
+        $this->assertSame(DocumentWorkflowService::STEP_KMT_VERIFICATION, $forwarded->workflow_step);
+
+        // The Reviewer no longer holds the document, so a new submission may use them.
+        $other = $fixture['document']->versions()->create([
+            'sequence_no' => 2,
+            'status' => 'draft',
+            'workflow_step' => null,
+            'workflow_pass_no' => 0,
+            'created_by_user_id' => $fixture['owner']->id,
+        ]);
+        $workflow->begin($other, $fixture['document'], $fixture['owner'], $fixture['divisionHead']->id);
+
+        $this->assertSame('submitted', $other->fresh()->status);
+        $this->assertSame($fixture['divisionHead']->id, $other->fresh()->reviewer_id);
+    }
+
+    public function test_a_system_administrator_can_release_a_deactivated_reviewer_with_a_reason(): void
+    {
+        $fixture = $this->fixture();
+        $fixture['version']->update(['reviewer_id' => $fixture['divisionHead']->id]);
+        $fixture['divisionHead']->update(['is_active' => false]);
+
+        $admin = $this->user('system-admin@example.test');
+        $admin->update(['is_system_admin' => true]);
+
+        $this->actingAs($admin)
+            ->postJson("/api/admin/documents/{$fixture['document']->id}/versions/{$fixture['version']->id}/reviewer", [
+                'reason' => 'Reviewer account was deactivated.',
+            ])
+            ->assertOk();
+
+        $released = $fixture['version']->fresh();
+        $this->assertNull($released->reviewer_id);
+        $this->assertDatabaseHas('audit_events', [
+            'document_id' => $fixture['document']->id,
+            'target_type' => 'document_version',
+            'target_id' => $fixture['version']->id,
+            'actor_user_id' => $admin->id,
+            'event_type' => 'document.reviewer.released',
+            'reason' => 'Reviewer account was deactivated.',
+        ]);
+    }
+
+    public function test_only_a_system_administrator_can_release_a_reviewer_and_only_when_stuck(): void
+    {
+        $fixture = $this->fixture();
+        $fixture['version']->update(['reviewer_id' => $fixture['divisionHead']->id]);
+        $path = "/api/admin/documents/{$fixture['document']->id}/versions/{$fixture['version']->id}/reviewer";
+
+        $this->actingAs($fixture['owner'])
+            ->postJson($path, ['reason' => 'Not an administrator.'])
+            ->assertForbidden();
+
+        $admin = $this->user('system-admin-2@example.test');
+        $admin->update(['is_system_admin' => true]);
+
+        // The Reviewer is still active in the committee, so there is nothing to release.
+        $this->actingAs($admin)
+            ->postJson($path, ['reason' => 'Trying to release an active Reviewer.'])
+            ->assertStatus(422);
+
+        $this->assertSame($fixture['divisionHead']->id, $fixture['version']->fresh()->reviewer_id);
+    }
+
     /** @param array<string, mixed> $overrides */
     private function registrationInput(array $overrides = []): array
     {

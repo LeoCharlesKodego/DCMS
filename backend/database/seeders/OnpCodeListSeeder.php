@@ -13,7 +13,7 @@ class OnpCodeListSeeder extends Seeder
     {
         $sourcePath = dirname(base_path()).'/DCMS_AI_Development_Pack/reference/ONP_CODE_LISTS.md';
         if (! is_file($sourcePath)) {
-            throw new RuntimeException('The official ONP code-list source file is missing: '.$sourcePath);
+            throw new RuntimeException('The reference code-list source file is missing: '.$sourcePath);
         }
 
         $rows = $this->parseSource(file($sourcePath, FILE_IGNORE_NEW_LINES));
@@ -153,7 +153,7 @@ class OnpCodeListSeeder extends Seeder
         }
 
         if ($rows === []) {
-            throw new RuntimeException('No code-list entries were found in the official ONP source file.');
+            throw new RuntimeException('No code-list entries were found in the reference source file.');
         }
 
         return $rows;

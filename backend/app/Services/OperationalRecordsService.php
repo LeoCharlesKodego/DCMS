@@ -16,7 +16,7 @@ class OperationalRecordsService
     public function createSchedule(User $actor, array $data): RetentionSchedule
     {
         abort_unless($this->authorization->allows($actor, 'records.manage'), 403);
-        abort_if((bool) ($data['is_active'] ?? false), 409, 'Retention schedules cannot be activated while D-011 periods and legal bases remain unresolved.');
+        abort_if((bool) ($data['is_active'] ?? false), 409, 'Retention schedules cannot be activated until retention periods and legal bases are approved.');
         return RetentionSchedule::query()->create($data + ['is_active' => false]);
     }
 

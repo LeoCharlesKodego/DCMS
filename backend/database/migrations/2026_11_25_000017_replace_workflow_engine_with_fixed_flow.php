@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Replaces the configurable workflow engine with the single fixed ONP workflow:
+ * Replaces the configurable workflow engine with the single fixed workflow:
  * Process Owner submits, owning Division Head reviews, KMT verifies, MCC approves,
  * and KMT confirms the effective date and releases. The same chain now applies to
  * every document type, so the per-type route profile is no longer stored.
@@ -106,7 +106,7 @@ return new class extends Migration
             $table->foreignId('published_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('published_at')->nullable();
             $table->timestamps();
-            $table->unique(['workflow_template_id', 'version_no']);
+            $table->unique(['workflow_template_id', 'version_no'], 'workflow_template_version_no_unique');
         });
 
         Schema::create('workflow_template_stages', function (Blueprint $table): void {
@@ -121,7 +121,7 @@ return new class extends Migration
             $table->boolean('is_mandatory')->default(true);
             $table->unsignedSmallInteger('required_decisions')->default(1);
             $table->timestamps();
-            $table->unique(['workflow_template_version_id', 'stage_key']);
+            $table->unique(['workflow_template_version_id', 'stage_key'], 'workflow_template_stage_key_unique');
         });
 
         Schema::create('workflow_stage_eligible_roles', function (Blueprint $table): void {

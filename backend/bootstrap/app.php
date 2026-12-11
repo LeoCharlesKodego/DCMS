@@ -13,6 +13,10 @@ $application = Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->alias([
+            'setup.complete' => \App\Http\Middleware\EnsureSetupComplete::class,
+        ]);
+
         if (getenv('APP_ENV') === 'ngrok') {
             $middleware->trustProxies(at: getenv('TRUSTED_PROXIES') ?: '127.0.0.1,::1');
             $allowedHostPattern = getenv('APP_ALLOWED_HOST_PATTERN');

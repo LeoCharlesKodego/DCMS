@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Institution;
 use App\Models\User;
+use App\Services\SetupStatus;
+use App\Support\Username;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,28 +25,50 @@ class AuthController extends Controller
 
     public function login(Request $request, RateLimiter $limiter): JsonResponse
     {
+        // "email" stays a temporary alias for older clients; the field is one
+        // identifier that holds either a username or an email address (D-079).
+        if (! $request->filled('login') && $request->filled('email')) {
+            $request->merge(['login' => $request->input('email')]);
+        }
+
         $credentials = $request->validate([
-            'email' => ['required', 'string', 'email', 'max:255'],
+            'login' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string', 'max:200'],
         ]);
 
-        $email = Str::lower(trim($credentials['email']));
-        $key = Str::lower($email).'|'.$request->ip();
+        $identifier = Username::normalize($credentials['login']);
+        $key = $identifier.'|'.$request->ip();
+        $ipKey = 'login-ip|'.$request->ip();
 
-        if ($limiter->tooManyAttempts($key, 5)) {
+        if ($limiter->tooManyAttempts($key, 5) || $limiter->tooManyAttempts($ipKey, 20)) {
+            $seconds = max($limiter->availableIn($key), $limiter->availableIn($ipKey));
+
             return response()->json([
-                'message' => 'Too many sign-in attempts. Try again in '.$limiter->availableIn($key).' seconds.',
+                'message' => 'Too many sign-in attempts. Try again in '.$seconds.' seconds.',
             ], 429);
         }
 
+        // The same generic failure covers an unknown account and a wrong password.
         if (! Auth::guard('web')->attempt([
-            'email' => $email,
+            str_contains($identifier, '@') ? 'email' : 'username' => $identifier,
             'password' => $credentials['password'],
             'is_active' => true,
         ])) {
             $limiter->hit($key, 60);
+            $limiter->hit($ipKey, 60);
 
-            return response()->json(['message' => 'The email or password is incorrect.'], 422);
+            return response()->json(['message' => 'The username, email or password is incorrect.'], 422);
+        }
+
+        // Until first-time setup is complete only the system administrator may
+        // sign in; everyone else is told plainly and gets no session (A3).
+        $user = Auth::guard('web')->user();
+        if (! $user?->is_system_admin && ! app(SetupStatus::class)->isComplete()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return response()->json(['message' => 'System is not ready yet. Please contact IT.'], 403);
         }
 
         $limiter->clear($key);
@@ -70,15 +94,18 @@ class AuthController extends Controller
     public function updateAccount(Request $request): JsonResponse
     {
         $user = $request->user();
+        $request->merge(['username' => Username::normalize($request->input('username'))]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/', 'unique:users,username,'.$user->id],
+            // The default administrator may keep its reserved name.
+            'username' => Username::rules($user->id, (bool) $user->is_default_admin),
             'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
         ]);
 
         $user->forceFill([
             'name' => trim($data['name']),
-            'username' => ($data['username'] ?? null) ? mb_strtolower(trim($data['username'])) : null,
+            'username' => $data['username'],
             'email' => mb_strtolower(trim($data['email'])),
         ])->save();
 
@@ -170,6 +197,7 @@ class AuthController extends Controller
             'name' => $user->name,
             'username' => $user->username,
             'email' => $user->email,
+            'institution_name' => Institution::query()->whereKey(1)->value('name'),
             'is_system_admin' => $user->is_system_admin,
             'is_default_admin' => $user->is_default_admin,
             'must_change_password' => $user->must_change_password,

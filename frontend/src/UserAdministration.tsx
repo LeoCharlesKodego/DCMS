@@ -82,8 +82,8 @@ export default function UserAdministration() {
 
   return <div className="user-admin">
     <div className="document-config-intro">
-      <p>Create individual accounts and assign the ONP roles defined in its original guidelines. Role assignments carry a work scope and validity dates.</p>
-      <p className="document-config-note">Role duties follow the source guideline. System administration stays separate and does not grant document approval authority.</p>
+      <p>Create individual accounts and assign roles to people. Role assignments carry a work scope and validity dates.</p>
+      <p className="document-config-note">System administration stays separate and does not grant document approval authority.</p>
     </div>
     {error && <p className="config-message" role="alert">{error}</p>}
     {success && <p className="config-success" role="status">{success}</p>}
@@ -93,13 +93,14 @@ export default function UserAdministration() {
         <div className="panel-heading"><div><h2>Create user account</h2><p>New users sign in with an individual account.</p></div></div>
         <form className="config-form" onSubmit={(event) => submit(event, async (data) => {
           await authRequest('/admin/users', 'POST', {
-            name: value(data, 'name'), username: value(data, 'username') || null,
+            name: value(data, 'name'), username: value(data, 'username'),
             email: value(data, 'email'), password: value(data, 'password'),
             password_confirmation: value(data, 'password_confirmation'),
           })
         })}>
           <label className="auth-label">Full name<input className="auth-input" name="name" required maxLength={255} autoComplete="off" /></label>
-          <label className="auth-label">Username (optional)<input className="auth-input" name="username" maxLength={100} autoComplete="off" spellCheck={false} /></label>
+          <label className="auth-label">Username<input className="auth-input" name="username" required minLength={3} maxLength={100} autoComplete="off" spellCheck={false} aria-describedby="create-user-username-help" /></label>
+          <p className="form-hint" id="create-user-username-help">3 to 100 characters: letters, digits, dot, underscore or hyphen. Used to sign in.</p>
           <label className="auth-label">Email<input className="auth-input" name="email" type="email" required maxLength={255} autoComplete="off" spellCheck={false} /></label>
           <label className="auth-label">Temporary password<input className="auth-input" name="password" type="password" minLength={12} required autoComplete="new-password" aria-describedby="create-user-password-help" /></label>
           <label className="auth-label">Confirm temporary password<input className="auth-input" name="password_confirmation" type="password" minLength={12} required autoComplete="new-password" aria-describedby="create-user-password-help" /></label>
@@ -109,8 +110,8 @@ export default function UserAdministration() {
       </section>
 
       <section className="panel config-panel">
-        <div className="panel-heading"><div><h2>ONP guideline roles</h2><p>Role names and grants come from the approved source material.</p></div></div>
-        {roles.length === 0 ? <p className="config-empty">Run the ONP role-permission seeder after database migrations to load these roles.</p> : <div className="config-list">{roles.map((role) => <div className="config-row" key={role.code}><div className="config-row-copy"><strong>{role.name}</strong><span>Source role</span></div></div>)}</div>}
+        <div className="panel-heading"><div><h2>Roles</h2><p>These roles can be assigned as work for an account.</p></div></div>
+        {roles.length === 0 ? <p className="config-empty">No roles are available yet. Contact your system administrator.</p> : <div className="config-list">{roles.map((role) => <div className="config-row" key={role.code}><div className="config-row-copy"><strong>{role.name}</strong><span>Role</span></div></div>)}</div>}
       </section>
     </div>
 
@@ -119,13 +120,13 @@ export default function UserAdministration() {
       {loading ? <p className="config-loading">Loading accounts…</p> : users.map((user) => <article className="managed-user" key={user.id}>
         {user.is_system_admin ? <div className="managed-user-heading"><div><strong>{user.name}</strong><span>{user.email} · {user.is_default_admin ? 'Permanent default administrator (protected)' : 'System administrator'}</span></div></div> : <form className="managed-user-heading" onSubmit={(event) => submit(event, async (data) => {
           await authRequest(`/admin/users/${user.id}`, 'PATCH', {
-            name: value(data, 'name'), username: value(data, 'username') || null,
+            name: value(data, 'name'), username: value(data, 'username'),
             email: value(data, 'email'), is_active: data.get('is_active') === 'on',
           })
         })}>
           <div className="managed-user-fields">
             <label className="auth-label">Full name<input className="auth-input" name="name" required maxLength={255} defaultValue={user.name} /></label>
-            <label className="auth-label">Username<input className="auth-input" name="username" maxLength={100} defaultValue={user.username ?? ''} /></label>
+            <label className="auth-label">Username<input className="auth-input" name="username" required minLength={3} maxLength={100} defaultValue={user.username ?? ''} /></label>
             <label className="auth-label">Email<input className="auth-input" name="email" type="email" required maxLength={255} defaultValue={user.email} /></label>
             <label className="config-checkbox"><input type="checkbox" name="is_active" defaultChecked={user.is_active} /> Account active</label>
           </div>

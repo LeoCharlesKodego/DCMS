@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { localCredentials, seedSampleDocuments } from './support/credentials'
+import { adminCredentials, localCredentials, seedSampleDocuments } from './support/credentials'
 import { signIn } from './support/session'
 
 // Automated accessibility pass over the real screens, driven by the running
@@ -104,7 +104,9 @@ test('the sign-in screen has no automated accessibility violations', async ({ pa
   expect(await audit(page, 'sign-in'), 'sign-in').toEqual([])
 })
 
-const screens = [
+// The workspace screens the seeded KMT account sees. A technical administrator has
+// no document-control role, so it sees Overview plus the administration screens.
+const workspaceScreens = [
   'Overview',
   'My tasks',
   'Document registry',
@@ -114,35 +116,49 @@ const screens = [
   'External references',
   'Records & retention',
   'Reports & audit',
-  'Institution setup',
-  'Users & access',
-  'Document types & categories',
 ]
 
-test('every signed-in screen has no automated accessibility violations', async ({ page }) => {
-  test.setTimeout(120_000)
-  await signIn(page)
+const administrationScreens = ['Institution setup', 'Users & access', 'Document types & categories']
 
-  const findings: Record<string, Violation[]> = {}
-  for (const screen of screens) {
-    await page.getByRole('button', { name: screen, exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible()
-    // Let the screen's own loading state settle so the audit sees real content.
-    await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null)
-    const violations = await audit(page, screen)
-    if (violations.length > 0) findings[screen] = violations
-  }
+// Each identity sees a different navigation, so audit what each one actually sees.
+const auditedAccounts = [
+  { label: 'KMT', credentials: localCredentials(), screens: workspaceScreens, registryDetail: true },
+  {
+    label: 'system administrator',
+    credentials: adminCredentials(),
+    screens: [workspaceScreens[0], ...administrationScreens],
+    registryDetail: false,
+  },
+]
 
-  await page.getByRole('button', { name: 'Document registry', exact: true }).click()
-  await expect(page.getByRole('table', { name: /Document control register/ })).toBeVisible()
-  const releasedRow = page.getByRole('table', { name: /Document control register/ }).getByRole('row').filter({ hasText: 'Sample — Released procedure' }).first()
-  await releasedRow.locator('button[aria-controls^="document-detail-"]').click()
-  await expect(page.locator('[id^="document-detail-"]').first()).toBeVisible()
-  const detailViolations = await audit(page, 'registry detail row')
-  if (detailViolations.length > 0) findings['registry detail row'] = detailViolations
+for (const account of auditedAccounts) {
+  test(`every signed-in screen has no automated accessibility violations (${account.label})`, async ({ page }) => {
+    test.setTimeout(180_000)
+    await signIn(page, account.credentials)
 
-  expect(findings, JSON.stringify(findings, null, 2)).toEqual({})
-})
+    const findings: Record<string, Violation[]> = {}
+    for (const screen of account.screens) {
+      await page.getByRole('button', { name: screen, exact: true }).click()
+      await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible()
+      // Let the screen's own loading state settle so the audit sees real content.
+      await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null)
+      const violations = await audit(page, screen)
+      if (violations.length > 0) findings[screen] = violations
+    }
+
+    if (account.registryDetail) {
+      await page.getByRole('button', { name: 'Document registry', exact: true }).click()
+      await expect(page.getByRole('table', { name: /Document control register/ })).toBeVisible()
+      const releasedRow = page.getByRole('table', { name: /Document control register/ }).getByRole('row').filter({ hasText: 'Sample — Released procedure' }).first()
+      await releasedRow.locator('button[aria-controls^="document-detail-"]').click()
+      await expect(page.locator('[id^="document-detail-"]').first()).toBeVisible()
+      const detailViolations = await audit(page, 'registry detail row')
+      if (detailViolations.length > 0) findings['registry detail row'] = detailViolations
+    }
+
+    expect(findings, JSON.stringify(findings, null, 2)).toEqual({})
+  })
+}
 
 test('a top-of-scroller control reached by Tab is not covered by the sticky top bar', async ({ page }) => {
   await signIn(page)
@@ -205,14 +221,14 @@ test('a top-of-scroller control reached by Tab is not covered by the sticky top 
 
 test('keyboard only: sign in, open the register, and reach the detail forms', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByLabel('Email')).toBeVisible()
+  await expect(page.getByLabel('Username or email')).toBeVisible()
 
   // Sign-in order: email, password, show-password toggle, submit.
   await page.keyboard.press('Tab')
   const email = await focusState(page)
   expect(email.tag).toBe('INPUT')
   const emailName = await page.locator(':focus').ariaSnapshot()
-  expect(emailName, 'email field has no accessible name').toContain('Email')
+  expect(emailName, 'email field has no accessible name').toContain('Username or email')
   expectVisibleRing(email, 'sign-in email')
 
   const credentials = localCredentials()
@@ -346,32 +362,34 @@ test('forced colours replace the glass surface and the screens stay accessible',
   expect(await audit(page, 'registry forced colours')).toEqual([])
 })
 
-test('every main screen reflows at 320 CSS pixels without page-level horizontal scrolling', async ({ page }) => {
-  test.setTimeout(180_000)
-  // 320 CSS px is the 1280 px reference width at 400 % zoom.
-  await page.setViewportSize({ width: 320, height: 640 })
-  await signIn(page)
+for (const account of auditedAccounts) {
+  test(`every main screen reflows at 320 CSS pixels without page-level horizontal scrolling (${account.label})`, async ({ page }) => {
+    test.setTimeout(180_000)
+    // 320 CSS px is the 1280 px reference width at 400 % zoom.
+    await page.setViewportSize({ width: 320, height: 640 })
+    await signIn(page, account.credentials)
 
-  const overflow: Record<string, number> = {}
-  for (const screen of screens) {
-    await page.getByRole('button', { name: 'Open navigation' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Navigation' })
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: screen, exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible()
-    await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null)
-    const excess = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    if (excess > 1) overflow[screen] = excess
-  }
+    const overflow: Record<string, number> = {}
+    for (const screen of account.screens) {
+      await page.getByRole('button', { name: 'Open navigation' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Navigation' })
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: screen, exact: true }).click()
+      await expect(page.getByRole('heading', { level: 1, name: screen })).toBeVisible()
+      await page.waitForFunction(() => document.querySelector('[aria-busy="true"]') === null)
+      const excess = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      if (excess > 1) overflow[screen] = excess
+    }
 
-  expect(overflow, `screens scroll horizontally at 320px: ${JSON.stringify(overflow)}`).toEqual({})
-})
+    expect(overflow, `screens scroll horizontally at 320px: ${JSON.stringify(overflow)}`).toEqual({})
+  })
+}
 
 test('the registration form is labelled, keyboard operable, and ties server errors to fields', async ({ page }) => {
   test.setTimeout(180_000)
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()

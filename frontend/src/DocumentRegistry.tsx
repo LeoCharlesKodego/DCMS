@@ -6,7 +6,9 @@ import {
 
 type Option = { id: number; name: string; unit_type?: string; parent_service_id?: number; code?: string; source_group?: string }
 type CodeData = { services: Option[]; section_units: Option[]; document_types: Option[] }
-type DistributionTargetOption = { target_type: 'organizational_unit' | 'role' | 'user'; id: number; label: string }
+type DistributionTargetOption = { target_type: 'committee' | 'role' | 'user'; id: number; label: string }
+type SubmitterOption = { id: number; name: string }
+type SubmitOptions = { direct_to_mcc: boolean; reviewers: SubmitterOption[]; can_submit: boolean }
 type VersionRow = DocumentVersionRow
 type RegistrationFields = {
   revision_kind: string
@@ -52,7 +54,7 @@ const WORKFLOW_STEPS = [
   { number: 5, label: 'KMT: Registration and Archiving' },
 ]
 
-/** The decision wording the ONP flow diagram uses, per step. */
+/** The decision wording the workflow diagram uses, per step. */
 const DECISION_LABELS: Record<string, Record<string, string>> = {
   division_head_review: { reviewed: 'Forward to KMT', returned_for_revision: 'Return to Owner' },
   kmt_verification: { verified: 'Accepted', returned_for_revision: 'Corrections needed' },
@@ -73,6 +75,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
   const [codes, setCodes] = useState<CodeData | null>(null)
   const [masterEntries, setMasterEntries] = useState<MasterEntry[] | null>(null)
   const [distributionTargets, setDistributionTargets] = useState<DistributionTargetOption[] | null>(null)
+  const [submitOptions, setSubmitOptions] = useState<Record<number, SubmitOptions>>({})
   const [serviceId, setServiceId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -108,6 +111,14 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
       const settings = await authRequest('/configuration/phase4b-settings')
       setTitleSizePt(settings.title_size_pt)
       setTitleSettingHistory(settings.history ?? [])
+    }
+    // Load submit options for versions that can be submitted.
+    for (const document of result.data ?? []) {
+      for (const version of document.versions ?? []) {
+        if (version.available_actions.includes('submit') && !submitOptions[version.id]) {
+          void loadSubmitOptions(document.id, version.id)
+        }
+      }
     }
   }
 
@@ -196,6 +207,15 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not load distribution targets.') }
   }
 
+  async function loadSubmitOptions(documentId: number, versionId: number) {
+    try {
+      const result = await authRequest(`/documents/${documentId}/versions/${versionId}/submit-options`) as { data: SubmitOptions }
+      setSubmitOptions(prev => ({ ...prev, [versionId]: result.data }))
+    } catch {
+      // Submit options are optional; if unavailable, the form shows an empty reviewer list.
+    }
+  }
+
   async function uploadVersion(event: FormEvent<HTMLFormElement>, document: DocumentRow) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('')
     const form = new FormData(event.currentTarget)
@@ -234,6 +254,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
       await authRequest(`/documents/${document.id}/versions/${version.id}/actions`, 'POST', {
         action: 'submit',
         reason: String(form.get('reason') || '') || null,
+        reviewer_id: form.get('reviewer_id') ? Number(form.get('reviewer_id')) : null,
       })
       await refresh(); setNotice(`Submitted ${document.title} for Division: Review.`)
     } catch (reason) {
@@ -410,7 +431,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
 
 
         {!['released', 'superseded'].includes(version.status) && <p className="uncontrolled-mark">Uncontrolled, not for official use</p>}
-        {version.files.map((file) => <button key={file.id} type="button" className="text-button" onClick={() => void openPreview(file, version, document)}>{file.original_filename}<small>{(file.byte_size / 1048576).toFixed(2)} MiB · SHA-256 {file.sha256}</small></button>)}
+        {version.files.map((file) => <span key={file.id}><button type="button" className="text-button" onClick={() => void openPreview(file, version, document)}>{file.original_filename}<small>{(file.byte_size / 1048576).toFixed(2)} MiB · SHA-256 {file.sha256}</small></button>{version.available_actions.includes('download') && <a className="button button-secondary" href={`/api/document-files/${file.id}/download`}>Download registered document</a>}</span>)}
         {preview && (
           <dialog open className="surface-glass preview-dialog" aria-label="Document preview">
             <div className="panel-heading"><div><h2>{preview.document.display_code ?? preview.document.base_code ?? 'Document'} · {preview.document.title}</h2><p>Status: {preview.version.status}</p></div><button type="button" className="icon-button" onClick={() => setPreview(null)} aria-label="Close preview">×</button></div>
@@ -437,6 +458,13 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
                     <p className="form-hint">Uncontrolled copy: only the file you upload back into DCMS is official.</p>
                   </div>
                 )}
+                {preview.context.can_download_registered && (
+                  <div className="preview-context-row">
+                    <a className="button button-secondary" href={`/api/document-files/${preview.file.id}/download`}>Download registered document</a>
+                    <button type="button" className="button button-secondary" onClick={() => { const frame = window.document.querySelector<HTMLIFrameElement>('.preview-dialog iframe'); if (frame?.contentWindow) { frame.contentWindow.focus(); frame.contentWindow.print(); } else { window.open(`/api/document-files/${preview.file.id}/preview`, '_blank'); } }}>Print registered document</button>
+                    <p className="form-hint">Registered copy: this is the exact file stored at registration.</p>
+                  </div>
+                )}
                 {(preview.context.detected_fonts ?? []).length > 0 && (
                   <p className="form-hint">Fonts in this document: {(preview.context.detected_fonts ?? []).join(', ')}.</p>
                 )}
@@ -447,7 +475,7 @@ export default function DocumentRegistry({ view = 'registry' }: { view?: Registr
         )}
         {version.can_edit && <details className="version-upload"><summary>Upload edited files and rerun checks</summary><form onSubmit={(event) => saveEditedFiles(event, document, version)} encType="multipart/form-data"><label>Edited files (PDF, DOCX, XLSX, JPEG, PNG; up to {uploadLimitLabel} each)<input type="file" name="files[]" multiple required accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png" /></label><p className="form-hint">Saves the edit on this version; the version number and status do not change.</p><button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save edited files'}</button></form></details>}
 
-        {version.available_actions.includes('submit') && <div className="lifecycle-actions"><form onSubmit={(event) => submitVersion(event, document, version)}><label>Submission note (optional)<textarea name="reason" rows={2} maxLength={4000} /></label><button className="button button-primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit for Division: Review'}</button></form></div>}
+        {version.available_actions.includes('submit') && <div className="lifecycle-actions"><form onSubmit={(event) => submitVersion(event, document, version)}><label>Submit to:&nbsp;<select name="reviewer_id" defaultValue=""><option value="">Choose a Reviewer</option>{submitOptions[version.id]?.reviewers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>&nbsp;<small className="form-hint">Reviewer is busy until the document is forwarded to KMT.</small>{submitOptions[version.id]?.direct_to_mcc && <span className="form-hint" style={{ color: '#0a7' }}>Direct-to-MCC enabled: you may submit without a Reviewer; MCC acts as both reviewer and approver.</span>}</label><label>Submission note (optional)<textarea name="reason" rows={2} maxLength={4000} /></label><button className="button button-primary" disabled={busy || !submitOptions[version.id]?.can_submit}>{busy ? 'Submitting…' : submitOptions[version.id]?.can_submit ? 'Submit for Division: Review' : 'No Reviewer available'}</button></form></div>}
         {version.available_actions.includes('register') && <RegistrationForm document={document} version={version} busy={busy} fieldErrors={fieldErrors} onSubmit={(fields) => void registerVersion(document, version, fields)} />}
       </article>)}
 

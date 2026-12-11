@@ -1,0 +1,48 @@
+; DCMS Host runtime proof-of-concept (stage 1). Generated file: edit
+; installer/poc/php.ini.template and rerun bootstrap.ps1.
+
+[PHP]
+engine = On
+short_open_tag = Off
+precision = 14
+output_buffering = 4096
+zlib.output_compression = Off
+implicit_flush = Off
+
+max_execution_time = 180
+max_input_time = 180
+memory_limit = 256M
+
+error_reporting = E_ALL & ~E_DEPRECATED
+display_errors = Off
+display_startup_errors = Off
+log_errors = On
+error_log = "@@POC_HOME@@/logs/php-error.log"
+
+post_max_size = 52M
+upload_max_filesize = 50M
+max_file_uploads = 20
+; Windows PHP defaults to the system temp folder; the Host installer gives the
+; service account its own writable folder instead.
+upload_tmp_dir = "@@POC_HOME@@/tmp"
+sys_temp_dir = "@@POC_HOME@@/tmp"
+default_socket_timeout = 60
+
+; Laravel's front controller is selected by mod_rewrite; PATH_INFO is not used,
+; but fix_pathinfo keeps php-cgi consistent if a direct .php path is requested.
+cgi.fix_pathinfo = 1
+cgi.force_redirect = 0
+
+date.timezone = Asia/Manila
+
+extension_dir = "@@POC_HOME@@/php/ext"
+extension = curl
+extension = fileinfo
+extension = intl
+extension = mbstring
+extension = openssl
+extension = pdo_mysql
+extension = zip
+
+[Session]
+session.save_handler = files

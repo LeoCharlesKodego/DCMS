@@ -1,10 +1,10 @@
 # Fixed Document Approval Workflow Specification
 
-**Status:** Approved — implemented 2026-11-25; registration model revised 2026-11-26
+**Status:** Approved — implemented 2026-11-25; registration model revised 2026-11-26; committee and direct path added 2026-12-09 (D-080 to D-086)
 
-**Decision basis:** D-033, D-041, and D-042. D-041 confirms the fixed chain and adds the return rules; D-042 replaces the step-5 effective-date handshake and moves Rev/version assignment to registration.
+**Decision basis:** D-033, D-041, D-042, D-080 to D-086. D-041 confirms the fixed chain and adds the return rules; D-042 replaces the step-5 effective-date handshake and moves Rev/version assignment to registration. D-080 to D-086 repurpose organizational units as committees and add an optional direct-to-MCC path.
 
-**Scope:** Every controlled document version in ONP DCMS. There is no per-type or per-unit approval chain.
+**Scope:** Every controlled document version in ONP DCMS. There is no per-type or per-unit approval chain. The fixed five-step chain is the default; the direct path is additive only (D-085) and applies to committees where "May submit directly to MCC" is enabled (D-084/D-086).
 
 ## 1. Summary
 
@@ -13,12 +13,14 @@ ONP DCMS runs one fixed five-step approval chain for every document type. It rep
 | Step | Key | Name shown in the interface | Acting authority | Permission | Scope |
 |---|---|---|---|---|---|
 | 1 | — | Owner: Creation / Revision | Process Owner of the document | `document.create_revise` | owning organizational unit |
-| 2 | `division_head_review` | Division: Review | Reviewer of the unit that owns the document | `document.review.division_head` | owning organizational unit |
+| 2 | `division_head_review` | Division: Review | Reviewer chosen by the Owner at submit time (cross-committee allowed) | `document.review.division_head` | owning organizational unit |
 | 3 | `kmt_verification` | KMT: Format Review | Knowledge Management Team | `document.submission.verify` | institution |
 | 4 | `mcc_approval` | MCC: Approval | Medical Center Chief | `document.master_copy.approve.manual_sop_guideline` | institution |
 | 5 | `kmt_release` | KMT: Registration and Archiving | Knowledge Management Team | `document.release.registered` | institution |
 
 Step 1 is the owner's submission action, not a stored workflow step: a submitted version is created with step 2 current and `workflow_pass_no` set. Step 5 is the only point at which the official Rev/version label is assigned and the version becomes `released`.
+
+**Direct path (D-086, additive only):** When a committee has "May submit directly to MCC" enabled, the Owner may submit directly to MCC approval, skipping Division: Review and KMT Format Review. MCC acts as both reviewer and approver for direct-path documents. After MCC approval, the version goes directly to registration/release, bypassing `kmt_release`. The normal five-step chain is unchanged for all other committees (D-085).
 
 ## 2. Applicability rules
 
@@ -34,12 +36,15 @@ Step 1 is the owner's submission action, not a stored workflow step: a submitted
 10. After the owner corrects a returned document, the version restarts at step 2 (Division: Review), whichever step returned it. There is no path from step 1 directly to step 3 or step 4.
 11. The server refuses any status transition that skips a step. A decision that does not belong to the current step is refused with HTTP 422; a step after registration is refused with HTTP 409.
 12. All return comments remain in the append-only decision history with the actor, timestamp, step key and number, pass number, and comment text. The owner sees every return comment on the returned version, not only the latest one.
+13. **Reviewer selection (D-082/D-083):** At submit time, the Owner chooses an available Reviewer for the document. The Reviewer is "busy" until the document is forwarded to KMT, then available again. Cross-committee review is allowed. If no Reviewer is available and the committee is not direct-to-MCC, submission is blocked.
+14. **Direct-to-MCC exception (D-084/D-086):** If the Owner's committee has "May submit directly to MCC" enabled, the Owner may submit directly to MCC without choosing a Reviewer. MCC acts as both reviewer and approver. This exception applies only to committees with the setting enabled.
 
 ## 3. Transition table
 
 | # | From | Action / decision | Actor | Reason | To (version status) | Next step |
 |---|---|---|---|---|---|---|
 | 1 | `draft` or `returned_for_revision`, no workflow step | `submit` (lifecycle) | Process Owner | optional | `submitted` | Division: Review |
+| 1D | `draft` or `returned_for_revision`, no workflow step, direct-to-MCC committee | `submit` (lifecycle, direct path) | Process Owner | optional | `submitted` | MCC: Approval (direct path) |
 | 2 | Division: Review | `reviewed` — button **Forward to KMT** | owning Reviewer | optional | `in_review` | KMT: Format Review |
 | 2 | Division: Review | `returned_for_revision` — button **Return to Owner** | owning Reviewer | required | `returned_for_revision` | none (step 1) |
 | 3 | KMT: Format Review | `verified` — button **Accepted** | KMT | required when warnings or manual checks are resolved | `ready_for_approval` | MCC: Approval |
@@ -47,6 +52,9 @@ Step 1 is the owner's submission action, not a stored workflow step: a submitted
 | 4 | MCC: Approval | `approved` — button **Approved** | MCC | optional | `approved` | KMT: Registration and Archiving |
 | 4 | MCC: Approval | `returned_for_revision` — button **Returned** | MCC | required | `returned_for_revision` | none (step 1) |
 | 4 | MCC: Approval | `rejected` — button **Rejected** | MCC | required | `returned_for_revision` | none (step 1) |
+| 4D | MCC: Approval (direct path) | `approved` — button **Approved** | MCC | optional | `released` | none; `workflow_step` cleared |
+| 4D | MCC: Approval (direct path) | `returned_for_revision` — button **Returned** | MCC | required | `returned_for_revision` | none (step 1) |
+| 4D | MCC: Approval (direct path) | `rejected` — button **Rejected** | MCC | required | `returned_for_revision` | none (step 1) |
 | 5 | KMT: Registration and Archiving | `register` — button **Register and archive** | KMT | registration fields below | `released` | none; `workflow_step` cleared |
 | — | `returned_for_revision` | `submit` (lifecycle) | Process Owner | optional | `submitted` | Division: Review (new pass) |
 
@@ -76,6 +84,7 @@ Rules for the table:
 | `draft` | Never submitted, or a new revision being prepared. No Rev label exists yet. |
 | `returned_for_revision` | Returned or rejected; waiting on the owner at step 1. |
 | `submitted` | Pass opened; waiting on Division: Review. |
+| `submitted` (direct path) | Pass opened; waiting on MCC: Approval (direct path only). |
 | `in_review` | Forwarded by the Reviewer; waiting on KMT: Format Review. |
 | `ready_for_approval` | Accepted by KMT; waiting on MCC: Approval. |
 | `approved` | Approved by the MCC; waiting on KMT: Registration and Archiving. |

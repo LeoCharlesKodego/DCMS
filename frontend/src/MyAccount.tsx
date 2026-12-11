@@ -28,7 +28,7 @@ export default function MyAccount({ user, onUpdated }: Props) {
     try {
       const result = await authRequest('/auth/account', 'PATCH', {
         name: String(form.get('name') ?? ''),
-        username: String(form.get('username') ?? '') || null,
+        username: String(form.get('username') ?? ''),
         email: String(form.get('email') ?? ''),
       })
       onUpdated(result.user)
@@ -75,7 +75,8 @@ export default function MyAccount({ user, onUpdated }: Props) {
         <div className="panel-heading"><div><h2>Account details</h2><p>{user.is_default_admin ? 'Permanent default administrator account.' : 'Name, username and email.'}</p></div></div>
         <form className="config-form" onSubmit={saveProfile}>
           <label className="auth-label">Display name<input className="auth-input" name="name" required maxLength={255} defaultValue={user.name} autoComplete="off" /></label>
-          <label className="auth-label">Username<input className="auth-input" name="username" maxLength={100} defaultValue={user.username ?? ''} autoComplete="off" spellCheck={false} /></label>
+          <label className="auth-label">Username<input className="auth-input" name="username" required minLength={3} maxLength={100} defaultValue={user.username ?? ''} autoComplete="off" spellCheck={false} aria-describedby="account-username-help" /></label>
+          <p className="form-hint" id="account-username-help">3 to 100 characters: letters, digits, dot, underscore or hyphen. Used to sign in.</p>
           <label className="auth-label">Email<input className="auth-input" name="email" type="email" required maxLength={255} defaultValue={user.email} autoComplete="off" spellCheck={false} /></label>
           <button className="button button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save details'}</button>
         </form>

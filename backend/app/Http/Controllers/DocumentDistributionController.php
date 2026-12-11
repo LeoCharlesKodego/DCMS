@@ -39,7 +39,7 @@ class DocumentDistributionController extends Controller
             'acknowledgment_required' => ['required', 'boolean'],
             'due_at' => ['nullable', 'date_format:Y-m-d'],
             'targets' => ['required', 'array', 'min:1', 'max:100'],
-            'targets.*.target_type' => ['required', Rule::in(['organizational_unit', 'role', 'user'])],
+            'targets.*.target_type' => ['required', Rule::in(['committee', 'role', 'user'])],
             'targets.*.target_id' => ['required', 'integer', 'min:1'],
         ]);
 

@@ -1,0 +1,25 @@
+; DCMS Host runtime proof-of-concept (stage 1). Generated file: edit
+; installer/poc/my.ini.template and rerun bootstrap.ps1.
+;
+; MySQL is a separate program with its own service and data folder (D-040 item 4).
+; Port 3307 only: this PC already runs MySQL 8 on 3306 for an unrelated system.
+
+[mysqld]
+basedir = "@@POC_HOME@@/mysql"
+datadir = "@@POC_HOME@@/mysql-data"
+port = @@MYSQL_PORT@@
+bind-address = 127.0.0.1
+mysqlx = 0
+
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+default-time-zone = "+08:00"
+
+sql_mode = ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+
+log-error = "@@POC_HOME@@/logs/mysql-error.log"
+secure-file-priv = ""
+
+[client]
+host = 127.0.0.1
+port = @@MYSQL_PORT@@

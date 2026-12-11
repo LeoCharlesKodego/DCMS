@@ -32,7 +32,7 @@ test('overview is one ruled summary strip with a loading and error path', async 
   })
 
   await signIn(page)
-  await expect(page).toHaveTitle('Overview · ONP DCMS')
+  await expect(page).toHaveTitle('Overview · DCMS')
 
   const strip = page.locator('.summary-strip')
   await expect(strip).toHaveAttribute('aria-busy', 'true')

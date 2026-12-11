@@ -1,0 +1,6 @@
+# Ignore LibreOffice MSI installers (binary artifacts)
+LibreOffice_*.msi
+
+# Ignore LibreOffice download archives
+LibreOffice_*.dmg
+LibreOffice_*.tar.gz

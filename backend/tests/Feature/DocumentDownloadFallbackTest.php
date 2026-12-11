@@ -571,4 +571,98 @@ class DocumentDownloadFallbackTest extends TestCase
         $file->refresh();
         $this->assertSame(hash('sha256', 'audit'), $file->sha256);
     }
+
+    public function test_policy_canDownloadRegistered_kmt_on_released_and_superseded_only(): void
+    {
+        $f = $this->fixture();
+        $policy = app(DocumentPermissionPolicy::class);
+
+        $superseded = $f['registered']->document->versions()->create([
+            'sequence_no' => 2,
+            'status' => 'superseded',
+            'created_by_user_id' => $f['owner']->id,
+        ]);
+
+        // D-088: KMT (document.release.registered) downloads registered stages.
+        $this->assertTrue($policy->canDownloadRegistered($f['kmt'], $f['registered']));
+        $this->assertTrue($policy->canDownloadRegistered($f['kmt'], $superseded));
+
+        // Not before registration, and not for Owner, Reviewer, or MCC.
+        $this->assertFalse($policy->canDownloadRegistered($f['kmt'], $f['draft']));
+        $this->assertFalse($policy->canDownloadRegistered($f['kmt'], $f['submitted']));
+        $this->assertFalse($policy->canDownloadRegistered($f['owner'], $f['registered']));
+        $this->assertFalse($policy->canDownloadRegistered($f['reviewer'], $f['registered']));
+        $this->assertFalse($policy->canDownloadRegistered($f['mcc'], $f['registered']));
+    }
+
+    public function test_download_route_serves_kmt_registered_and_audits(): void
+    {
+        Storage::fake('local');
+        $f = $this->fixture();
+        $version = $f['registered'];
+        $document = $version->document;
+        $fileContent = 'released';
+        $fileSha = hash('sha256', $fileContent);
+        $file = $version->files()->create([
+            'original_filename' => 'released.pdf',
+            'storage_key' => 'documents/'.$document->id.'/versions/'.$version->id.'/released.pdf',
+            'media_type' => 'application/pdf',
+            'byte_size' => strlen($fileContent),
+            'sha256' => $fileSha,
+            'uploaded_by_user_id' => $f['owner']->id,
+            'uploaded_at' => now(),
+            'is_current' => true,
+        ]);
+        Storage::disk('local')->put($file->storage_key, $fileContent);
+
+        // The registered download does not depend on the editor provider.
+        config(['document_preview.editor_provider' => 'onlyoffice']);
+
+        $response = $this->actingAs($f['kmt'])->get('/api/document-files/'.$file->id.'/download');
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'application/octet-stream')
+            ->assertHeader('Content-Disposition', 'attachment; filename=released.pdf')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertSame($fileSha, hash('sha256', $this->servedBody($response)));
+
+        $this->assertDatabaseHas('audit_events', [
+            'event_type' => 'document.downloaded_registered',
+            'document_id' => $document->id,
+            'actor_user_id' => $f['kmt']->id,
+            'target_type' => 'document_file',
+            'target_id' => $file->id,
+        ]);
+
+        // Owner and Reviewer still cannot download the registered file.
+        $this->actingAs($f['owner'])->get('/api/document-files/'.$file->id.'/download')->assertForbidden();
+        $this->actingAs($f['reviewer'])->get('/api/document-files/'.$file->id.'/download')->assertForbidden();
+    }
+
+    public function test_context_reports_can_download_registered_for_kmt(): void
+    {
+        Storage::fake('local');
+        $f = $this->fixture();
+        $version = $f['registered'];
+        $document = $version->document;
+        $file = $version->files()->create([
+            'original_filename' => 'released.pdf',
+            'storage_key' => 'documents/'.$document->id.'/versions/'.$version->id.'/released.pdf',
+            'media_type' => 'application/pdf',
+            'byte_size' => 8,
+            'sha256' => hash('sha256', 'released'),
+            'uploaded_by_user_id' => $f['owner']->id,
+            'uploaded_at' => now(),
+            'is_current' => true,
+        ]);
+        Storage::disk('local')->put($file->storage_key, 'released');
+
+        config(['document_preview.editor_provider' => 'none']);
+
+        $this->actingAs($f['kmt'])->getJson('/api/document-files/'.$file->id.'/context')
+            ->assertOk()
+            ->assertJsonFragment(['can_download_registered' => true, 'can_download_for_edit' => false]);
+
+        $this->actingAs($f['reviewer'])->getJson('/api/document-files/'.$file->id.'/context')
+            ->assertForbidden();
+    }
 }

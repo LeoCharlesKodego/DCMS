@@ -22,7 +22,7 @@ Core operations must not depend on internet availability.
 
 ## 3. Functional modules
 
-- Institution setup
+- Institution setup (system administrator only; completion computed from data)
 - Organizational structure
 - User and access management
 - Document registry
@@ -43,7 +43,8 @@ Core operations must not depend on internet availability.
 
 - Central server is the source of truth.
 - Users do not edit released files directly in shared folders.
-- Business rules are enforced server-side.
+- Business rules are enforced server-side, including first-time setup: one `SetupStatus` service computes completion from stored data (institution name, active committee, active non-administrator account, recorded Host network check), records `setup_completed_at` once, and never clears it.
+- Until `setup_completed_at` is recorded, only a system administrator may sign in or use an authenticated route; every other account receives a plain "System is not ready yet. Please contact IT." response from the server. Institution setup routes are system-administrator-only.
 - File storage is not publicly executable or directly browsable.
 - Workflow state transitions are explicit and validated.
 - Database and file operations that form one business action must be coordinated safely.

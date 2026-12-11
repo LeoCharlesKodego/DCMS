@@ -50,7 +50,7 @@ class DocumentDistributionService
                 $target = DistributionTarget::query()->create([
                     'document_distribution_id' => $distribution->id,
                     'target_type' => $targetData['target_type'],
-                    'organizational_unit_id' => $targetData['target_type'] === 'organizational_unit' ? $targetData['target_id'] : null,
+                    'organizational_unit_id' => $targetData['target_type'] === 'committee' ? $targetData['target_id'] : null,
                     'role_id' => $targetData['target_type'] === 'role' ? $targetData['target_id'] : null,
                     'user_id' => $targetData['target_type'] === 'user' ? $targetData['target_id'] : null,
                     'target_label_snapshot' => $label,
@@ -207,8 +207,8 @@ class DocumentDistributionService
     /** @return list<array{target_type: string, id: int, label: string}> */
     public function targetOptions(): array
     {
-        $units = OrganizationalUnit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
-            ->map(fn (OrganizationalUnit $unit): array => ['target_type' => 'organizational_unit', 'id' => (int) $unit->id, 'label' => $unit->name]);
+        $units = OrganizationalUnit::query()->where('is_active', true)->where('is_committee', true)->orderBy('name')->get(['id', 'name'])
+            ->map(fn (OrganizationalUnit $unit): array => ['target_type' => 'committee', 'id' => (int) $unit->id, 'label' => $unit->name]);
         $roles = Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name'])
             ->map(fn (Role $role): array => ['target_type' => 'role', 'id' => (int) $role->id, 'label' => $role->code ? $role->code.' — '.$role->name : $role->name]);
         $users = User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email'])
@@ -270,10 +270,10 @@ class DocumentDistributionService
     private function resolveTarget(string $type, int $targetId): array
     {
         $today = Institution::localDate();
-        if ($type === 'organizational_unit') {
-            $unit = OrganizationalUnit::query()->whereKey($targetId)->where('is_active', true)->first();
+        if ($type === 'committee') {
+            $unit = OrganizationalUnit::query()->whereKey($targetId)->where('is_active', true)->where('is_committee', true)->first();
             if (! $unit) {
-                throw ValidationException::withMessages(['targets' => 'Choose an active organizational unit.']);
+                throw ValidationException::withMessages(['targets' => 'Choose an active committee.']);
             }
             $recipients = DB::table('user_role_assignments as assignments')
                 ->join('users', 'users.id', '=', 'assignments.user_id')
@@ -285,7 +285,7 @@ class DocumentDistributionService
                 ->where(fn ($query) => $query->whereNull('assignments.valid_until')->orWhereDate('assignments.valid_until', '>=', $today))
                 ->distinct()->pluck('users.id')->map(fn ($id): int => (int) $id)->all();
 
-            return ['Unit: '.$unit->name, $recipients];
+            return ['Committee: '.$unit->name, $recipients];
         }
 
         if ($type === 'role') {
@@ -313,6 +313,6 @@ class DocumentDistributionService
             return ['User: '.$user->name, [(int) $user->id]];
         }
 
-        throw ValidationException::withMessages(['targets' => 'Choose an organizational unit, role, or individual user target.']);
+        throw ValidationException::withMessages(['targets' => 'Choose a committee, role, or individual user target.']);
     }
 }

@@ -20,10 +20,10 @@ export function watchConsole(page: Page, options: { ignoreStatuses?: number[] } 
   return problems
 }
 
-export async function signIn(page: Page) {
-  const { email, password } = localCredentials()
+export async function signIn(page: Page, credentials = localCredentials()) {
+  const { email, password } = credentials
   await page.goto('/')
-  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Username or email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()

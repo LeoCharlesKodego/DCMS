@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\Institution;
+use App\Models\OrganizationalUnit;
 use App\Models\SubmissionValidationRun;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -40,12 +41,20 @@ class DocumentLifecycleService
             && $code !== null
             && $this->authorization->allows($actor, 'document.create_revise', $unitId)
             && $this->submissionChecksClear($version)) {
+            // Offer the submit form even when no reviewer is free: the form shows
+            // the unavailable state ("No Reviewer available") and the submit
+            // endpoint refuses it, unless the committee may submit directly to MCC.
             $actions[] = 'submit';
         }
         if ($version->status === 'approved'
             && $version->workflow_step === DocumentWorkflowService::STEP_KMT_REGISTRATION
             && $this->authorization->allows($actor, 'document.release.registered')) {
             $actions[] = 'register';
+        }
+        if (in_array($version->status, ['released', 'superseded'], true)
+            && $this->authorization->allows($actor, 'document.release.registered')) {
+            // KMT may download (or print) registered versions from the register (D-088).
+            $actions[] = 'download';
         }
 
         return $actions;
@@ -139,8 +148,18 @@ class DocumentLifecycleService
 
                 if ($action === 'submit') {
                     $previousState = $lockedVersion->status;
+                    $reviewerId = $input['reviewer_id'] ?? null;
+
+                    if ($reviewerId === null) {
+                        // No reviewer chosen: only allowed when the owning committee
+                        // has "May submit directly to MCC" enabled (Q3 exception).
+                        $unitId = (int) $document->owning_unit_id;
+                        $committee = OrganizationalUnit::query()->whereKey($unitId)->first();
+                        abort_unless($committee?->direct_to_mcc === true, 422, 'Choose a reviewer before submitting. The reviewer is busy until the document is forwarded to KMT, or enable "May submit directly to MCC" on this committee.');
+                    }
+
                     // begin() writes the submitted state and opens pass 1 at step 2.
-                    $this->workflow->begin($lockedVersion, $document, $actor);
+                    $this->workflow->begin($lockedVersion, $document, $actor, $reviewerId);
                     $this->audit->record('document_version', $lockedVersion->id, $document, $actor, 'version.submitted', $previousState, 'submitted', $input['reason'] ?? null);
 
                     return $lockedVersion->refresh();
@@ -265,6 +284,91 @@ class DocumentLifecycleService
         ]);
 
         return $version->refresh();
+    }
+
+    /**
+     * System administrator action (D-087): release or reassign a Reviewer who can
+     * no longer act because the account was deactivated or removed from the
+     * committee. The smallest action: clear `reviewer_id` (release) or point it at
+     * another available Reviewer (reassign), with a required reason and an audit
+     * event. Only the system administrator route exposes this.
+     */
+    public function releaseReviewer(DocumentVersion $version, User $actor, ?int $newReviewerId, string $reason): DocumentVersion
+    {
+        $reason = trim($reason);
+
+        return DB::transaction(function () use ($version, $actor, $newReviewerId, $reason): DocumentVersion {
+            if ($reason === '') {
+                throw ValidationException::withMessages(['reason' => 'A reason is required to release or reassign a Reviewer.']);
+            }
+
+            $locked = DocumentVersion::query()->whereKey($version->id)->lockForUpdate()->firstOrFail();
+            $document = Document::query()->whereKey($locked->document_id)->lockForUpdate()->firstOrFail();
+
+            abort_if($locked->reviewer_id === null, 422, 'This version is not holding a Reviewer.');
+            abort_unless(
+                in_array($locked->status, ['submitted', 'returned_for_revision'], true),
+                409,
+                'Only a version the Reviewer still holds can be released or reassigned.',
+            );
+
+            $current = User::query()->whereKey($locked->reviewer_id)->first();
+            abort_if(
+                $current !== null && $this->reviewerCanStillAct($current, (int) $document->owning_unit_id),
+                422,
+                'That Reviewer can still act. Release is only for a Reviewer who is deactivated or no longer in the committee.',
+            );
+
+            if ($newReviewerId !== null) {
+                abort_if((int) $newReviewerId === (int) $locked->reviewer_id, 422, 'Choose a different Reviewer to reassign to.');
+                abort_unless(User::query()->whereKey($newReviewerId)->exists(), 422, 'The chosen Reviewer does not exist.');
+                $busy = DocumentVersion::query()
+                    ->reservingReviewer($newReviewerId)
+                    ->where('id', '<>', $locked->id)
+                    ->exists();
+                abort_if($busy, 422, 'The chosen Reviewer is already reviewing another document.');
+            }
+
+            $previousReviewerId = (int) $locked->reviewer_id;
+            $locked->update(['reviewer_id' => $newReviewerId]);
+            $this->audit->record(
+                'document_version',
+                $locked->id,
+                $document,
+                $actor,
+                $newReviewerId === null ? 'document.reviewer.released' : 'document.reviewer.reassigned',
+                null,
+                null,
+                $reason,
+                [
+                    'previous_reviewer_id' => $previousReviewerId,
+                    'new_reviewer_id' => $newReviewerId,
+                    'released_by_user_id' => (int) $actor->id,
+                ],
+            );
+
+            return $locked->refresh();
+        });
+    }
+
+    /** True when the Reviewer is active and still a Reviewer in the owning committee. */
+    private function reviewerCanStillAct(User $reviewer, int $unitId): bool
+    {
+        if (! $reviewer->is_active) {
+            return false;
+        }
+
+        $today = Institution::localDate();
+
+        return DB::table('user_role_assignments as assignments')
+            ->join('roles', 'roles.id', '=', 'assignments.role_id')
+            ->where('assignments.user_id', $reviewer->id)
+            ->where('assignments.organizational_unit_id', $unitId)
+            ->where('roles.code', 'DIVISION_HEAD')
+            ->where('roles.is_active', true)
+            ->whereDate('assignments.valid_from', '<=', $today)
+            ->where(fn ($query) => $query->whereNull('assignments.valid_until')->orWhereDate('assignments.valid_until', '>=', $today))
+            ->exists();
     }
 
     /**

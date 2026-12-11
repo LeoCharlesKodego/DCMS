@@ -10,6 +10,7 @@ use App\Models\UserRoleAssignment;
 use App\Services\AccountAuditLogger;
 use App\Services\AdministratorAccountGuard;
 use App\Services\UserHistoryInspector;
+use App\Support\Username;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,16 +44,18 @@ class UserAdministrationController extends Controller
     public function storeUser(Request $request): JsonResponse
     {
         $this->requireAdministrator($request);
+        $request->merge(['username' => Username::normalize($request->input('username'))]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/', 'unique:users,username'],
+            'username' => Username::rules(),
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Password::min(12)],
         ]);
 
         $user = User::create([
             'name' => trim($data['name']),
-            'username' => ($data['username'] ?? null) ? mb_strtolower(trim($data['username'])) : null,
+            'username' => $data['username'],
             'email' => mb_strtolower(trim($data['email'])),
             'password' => $data['password'],
             'is_system_admin' => false,
@@ -73,9 +76,11 @@ class UserAdministrationController extends Controller
         $this->guard->assertCanDeactivate($user);
         abort_if($user->is_system_admin, 422, 'System administrator accounts cannot be changed here.');
 
+        $request->merge(['username' => Username::normalize($request->input('username'))]);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/', 'unique:users,username,'.$user->id],
+            'username' => Username::rules($user->id),
             'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
             'is_active' => ['required', 'boolean'],
         ]);
@@ -86,7 +91,7 @@ class UserAdministrationController extends Controller
 
         $user->update([
             'name' => trim($data['name']),
-            'username' => ($data['username'] ?? null) ? mb_strtolower(trim($data['username'])) : null,
+            'username' => $data['username'],
             'email' => mb_strtolower(trim($data['email'])),
             'is_active' => $data['is_active'],
         ]);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
-import { authRequest } from './api'
+import { authRequest, type SetupStatus } from './api'
 import DocumentConfiguration from './DocumentConfiguration'
 import DocumentRegistry from './DocumentRegistry'
 import UserAdministration from './UserAdministration'
@@ -17,6 +17,7 @@ type AuthUser = {
   id: number
   name: string
   email: string
+  institution_name?: string | null
   username?: string | null
   is_system_admin: boolean
   is_default_admin?: boolean
@@ -130,10 +131,11 @@ function App() {
   const [authLoading, setAuthLoading] = useState(true)
   const [authError, setAuthError] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
-  const [loginErrors, setLoginErrors] = useState<{ email?: string; password?: string }>({})
+  const [loginErrors, setLoginErrors] = useState<{ login?: string; password?: string }>({})
   const [showPassword, setShowPassword] = useState(false)
   const [dashboardWidgets, setDashboardWidgets] = useState<{ key: string; label: string; count: number | null }[]>([])
   const [dashboardState, setDashboardState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null)
   const pageTitle = pageTitles[activePage]
   const permissions = new Set(authUser?.permissions ?? [])
   const canSeeTasks = ['document.create_revise', 'document.submission.verify', 'document.review.division_head', 'document.master_copy.approve.manual_sop_guideline', 'document.release.registered', 'records.manage'].some((permission) => permissions.has(permission))
@@ -161,6 +163,19 @@ function App() {
     setAuthUser(user)
     setActivePage('overview')
     loadDashboard()
+
+    // The administrator lands on setup until every setup item is done.
+    if (user.is_system_admin) {
+      authRequest('/admin/setup-status')
+        .then((result) => {
+          const status = result.data as SetupStatus
+          setSetupStatus(status)
+          if (!status.completed) setActivePage('organization')
+        })
+        .catch(() => setSetupStatus(null))
+    } else {
+      setSetupStatus(null)
+    }
   }, [loadDashboard])
 
   useEffect(() => {
@@ -179,21 +194,25 @@ function App() {
   }, [adoptSession])
 
   useEffect(() => {
-    document.title = authUser ? `${pageTitle} · ONP DCMS` : 'Sign in · ONP DCMS'
+    document.title = authUser ? `${pageTitle} · DCMS` : 'Sign in · DCMS'
   }, [pageTitle, authUser])
 
-  function validateLoginField(name: 'email' | 'password', value: string) {
-    if (name === 'email') {
-      if (!value.trim()) return 'Enter your email address.'
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Enter an email address in the format name@example.org.'
-      return undefined
+  function validateLoginField(name: 'login' | 'password', value: string) {
+    const input = value.trim()
+
+    if (name === 'login') {
+      if (!input) return 'Enter your username or email.'
+      if (input.includes('@')) {
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input) ? undefined : 'Enter an email address in the format name@example.org.'
+      }
+      return /^[A-Za-z0-9._-]{3,100}$/.test(input) ? undefined : 'Use 3 to 100 letters, digits, dots, underscores or hyphens.'
     }
 
-    return value ? undefined : 'Enter your password.'
+    return input ? undefined : 'Enter your password.'
   }
 
   function applyLoginValidation(input: HTMLInputElement) {
-    const name = input.name as 'email' | 'password'
+    const name = input.name as 'login' | 'password'
     const message = validateLoginField(name, input.value)
     setLoginErrors((current) => ({ ...current, [name]: message }))
     return message
@@ -202,16 +221,16 @@ function App() {
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const formElement = event.currentTarget
-    const emailInput = formElement.elements.namedItem('email') as HTMLInputElement
+    const loginInput = formElement.elements.namedItem('login') as HTMLInputElement
     const passwordInput = formElement.elements.namedItem('password') as HTMLInputElement
     const errors = {
-      email: validateLoginField('email', emailInput.value),
+      login: validateLoginField('login', loginInput.value),
       password: validateLoginField('password', passwordInput.value),
     }
     setLoginErrors(errors)
 
-    if (errors.email || errors.password) {
-      const firstInvalid = errors.email ? emailInput : passwordInput
+    if (errors.login || errors.password) {
+      const firstInvalid = errors.login ? loginInput : passwordInput
       firstInvalid.focus()
       return
     }
@@ -222,7 +241,7 @@ function App() {
 
     try {
       const result = await authRequest('/auth/login', 'POST', {
-        email: String(form.get('email') ?? ''),
+        login: String(form.get('login') ?? ''),
         password: String(form.get('password') ?? ''),
       })
       setLoginErrors({})
@@ -268,7 +287,7 @@ function App() {
   }
 
   if (authLoading) {
-    return <div className="auth-shell"><div className="auth-card"><div className="brand-mark" aria-hidden="true"><span>D</span></div><p>Connecting to ONP DCMS…</p></div></div>
+    return <div className="auth-shell"><div className="auth-card"><div className="brand-mark" aria-hidden="true"><span>D</span></div><p>Connecting to DCMS…</p></div></div>
   }
 
   if (!authUser) {
@@ -276,24 +295,24 @@ function App() {
       <div className="auth-shell">
         <form className="auth-card" onSubmit={handleLogin} noValidate>
           <div className="brand-lockup auth-brand"><div className="brand-mark" aria-hidden="true"><span>D</span></div><div className="brand-copy"><h1 className="brand-name">DCMS</h1></div></div>
-          <label className="auth-label" htmlFor="login-email">Email</label>
+          <label className="auth-label" htmlFor="login-identifier">Username or email</label>
           <input
             className="auth-input"
-            id="login-email"
-            name="email"
-            type="email"
+            id="login-identifier"
+            name="login"
+            type="text"
             autoComplete="username"
             autoCorrect="off"
             autoCapitalize="none"
             spellCheck={false}
             enterKeyHint="next"
             required
-            aria-invalid={loginErrors.email ? true : undefined}
-            aria-describedby={loginErrors.email ? 'login-email-error' : undefined}
+            aria-invalid={loginErrors.login ? true : undefined}
+            aria-describedby={loginErrors.login ? 'login-identifier-error' : undefined}
             onBlur={(event) => applyLoginValidation(event.currentTarget)}
-            onInput={(event) => { if (loginErrors.email) applyLoginValidation(event.currentTarget) }}
+            onInput={(event) => { if (loginErrors.login) applyLoginValidation(event.currentTarget) }}
           />
-          {loginErrors.email && <p className="field-error" id="login-email-error" role="alert">{loginErrors.email}</p>}
+          {loginErrors.login && <p className="field-error" id="login-identifier-error" role="alert">{loginErrors.login}</p>}
           <label className="auth-label" htmlFor="login-password">Password</label>
           <div className="password-field">
             <input
@@ -402,8 +421,8 @@ function App() {
           <div className="institution-avatar"><Icon name="building" size={17} /></div>
           <div className="institution-copy">
             <span className="institution-label">INSTITUTION</span>
-            <strong>Ospital ng Palawan</strong>
-            <span className="institution-status">Setup required</span>
+            <strong>{user.institution_name || 'Your institution'}</strong>
+            {setupStatus && !setupStatus.completed && <span className="institution-status">Setup required</span>}
           </div>
         </div>
 
@@ -490,7 +509,7 @@ function App() {
             </div>
           </section>
 
-          {activePage === 'registry' && !permissions.has('document.registry.view') ? <section className="panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section> : visibleMainNavigation.some((item) => item.id === activePage) && (activePage === 'registry' || activePage === 'tasks' || activePage === 'workflows') ? <DocumentRegistry view={activePage === 'workflows' ? 'workflows' : activePage === 'tasks' ? 'tasks' : 'registry'} /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'distribution' ? <DistributionInbox /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'migration' ? <DocumentMigration /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'external-references' ? <ExternalReferences /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'records' ? <OperationalRecords /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'reports' ? <ReportsDashboard /> : activePage === 'organization' && authUser.is_system_admin ? <InstitutionConfiguration /> : activePage === 'access' && authUser.is_system_admin ? <UserAdministration /> : activePage === 'account' && authUser.is_system_admin ? <MyAccount user={authUser} onUpdated={(updated) => setAuthUser((current) => current ? { ...current, name: updated.name, username: updated.username, email: updated.email } : current)} /> : activePage === 'document-configuration' && authUser.is_system_admin ? <DocumentConfiguration /> : activePage === 'overview' ? (
+          {activePage === 'registry' && !permissions.has('document.registry.view') ? <section className="panel"><h2>Document registry</h2><p className="registry-empty">You don’t have access to the document registry.</p></section> : visibleMainNavigation.some((item) => item.id === activePage) && (activePage === 'registry' || activePage === 'tasks' || activePage === 'workflows') ? <DocumentRegistry view={activePage === 'workflows' ? 'workflows' : activePage === 'tasks' ? 'tasks' : 'registry'} /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'distribution' ? <DistributionInbox /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'migration' ? <DocumentMigration /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'external-references' ? <ExternalReferences /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'records' ? <OperationalRecords /> : visibleMainNavigation.some((item) => item.id === activePage) && activePage === 'reports' ? <ReportsDashboard /> : activePage === 'organization' && authUser.is_system_admin ? <InstitutionConfiguration onSetupStatusChange={setSetupStatus} /> : activePage === 'access' && authUser.is_system_admin ? <UserAdministration /> : activePage === 'account' && authUser.is_system_admin ? <MyAccount user={authUser} onUpdated={(updated) => setAuthUser((current) => current ? { ...current, name: updated.name, username: updated.username, email: updated.email } : current)} /> : activePage === 'document-configuration' && authUser.is_system_admin ? <DocumentConfiguration /> : activePage === 'overview' ? (
             <>
               <section className="summary-strip" aria-labelledby="summary-strip-heading" aria-busy={dashboardState === 'loading'}>
                 <h2 className="sr-only" id="summary-strip-heading">Summary for your role</h2>
@@ -523,21 +542,19 @@ function App() {
                   </div>
                 </article>
 
-                {authUser.is_system_admin && <article className="panel setup-panel">
+                {authUser.is_system_admin && setupStatus && !setupStatus.completed && <article className="panel setup-panel">
                   <div className="panel-heading">
-                    <div><h2>Set up ONP</h2><p>Prepare the workspace in a few steps</p></div>
-                    <div className="setup-progress"><span>0</span> / 3</div>
+                    <div><h2>Set up your institution</h2><p>Prepare the workspace in a few steps</p></div>
+                    <div className="setup-progress"><span>{setupStatus ? setupStatus.items.filter((item) => item.done).length : '—'}</span> / {setupStatus ? setupStatus.items.length : 4}</div>
                   </div>
                   <div className="setup-steps">
-                    <button className="setup-step" type="button" onClick={() => navigate('organization')}>
-                      <span className="step-number">01</span><span className="step-copy"><strong>Configure Ospital ng Palawan</strong><small>Set ONP identity and organizational units</small></span><Icon name="chevron" size={16} />
-                    </button>
-                    <button className="setup-step" type="button" onClick={() => navigate('access')}>
-                      <span className="step-number">02</span><span className="step-copy"><strong>Set up roles and access</strong><small>Assign people within their proper scope</small></span><Icon name="chevron" size={16} />
-                    </button>
-                    <button className="setup-step" type="button" onClick={() => navigate('document-configuration')}>
-                      <span className="step-number">03</span><span className="step-copy"><strong>Set up document types</strong><small>Manage type labels and categories</small></span><Icon name="chevron" size={16} />
-                    </button>
+                    {(setupStatus?.items ?? []).map((item, index) => (
+                      <button className="setup-step" type="button" key={item.key} onClick={() => navigate('organization')}>
+                        <span className="step-number">{String(index + 1).padStart(2, '0')}</span>
+                        <span className="step-copy"><strong>{item.label}</strong><small>{item.done ? 'Done' : 'Not done yet'}</small></span>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                    ))}
                   </div>
                   <button className="setup-footer" type="button" onClick={() => navigate('organization')}>Continue setup <Icon name="chevron" size={15} /></button>
                 </article>}

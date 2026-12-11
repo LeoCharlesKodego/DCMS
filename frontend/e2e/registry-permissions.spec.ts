@@ -28,7 +28,7 @@ const upload = { name: 'fictional-replacement.pdf', mimeType: 'application/pdf',
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()
@@ -91,7 +91,7 @@ test('reaching the register without access shows a plain state, not an error', a
   // The navigation entry is hidden, so this response is mocked to reach the screen
   // state that a scope change or stale session would produce.
   await page.route('**/api/documents', (route) =>
-    route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'No active ONP role grants access to the document register.' }) }),
+    route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'No active role grants access to the document register.' }) }),
   )
   await page.getByRole('button', { name: 'Document registry', exact: true }).click()
   await expect(page.getByText('You don’t have access to the document registry.')).toBeVisible()
@@ -174,4 +174,34 @@ test('the edit context is requested and the download block follows the Owner rul
   expect((await refusedContext).status()).toBe(403)
   await expect(page.getByRole('button', { name: 'Download to edit' })).toHaveCount(0)
   expect(reviewerProblems).toEqual([])
+})
+
+test('KMT can download and print a registered document', async ({ page }) => {
+  test.setTimeout(180_000)
+  const problems = watchConsole(page)
+
+  // D-088: KMT: Registration and Archiving chooses a registered document and
+  // downloads the exact registered file, or prints it from the preview.
+  await signInAs(page, KMT, SAMPLE_PASSWORD)
+  await openRegistry(page)
+  const released = await openDetails(page, 'Sample — Released procedure')
+
+  // The registered version offers the download right on its card.
+  await expect(released.getByRole('link', { name: 'Download registered document' })).toBeVisible()
+
+  const contextRequest = page.waitForResponse((response) => response.url().includes('/context') && response.request().method() === 'GET')
+  await released.locator('button.text-button').first().click()
+  const dialog = page.getByRole('dialog', { name: 'Document preview' })
+  await expect(dialog).toBeVisible()
+  expect((await contextRequest).status()).toBe(200)
+
+  await expect(dialog.getByRole('link', { name: 'Download registered document' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Print registered document' })).toBeVisible()
+
+  const downloadPromise = page.waitForEvent('download')
+  await dialog.getByRole('link', { name: 'Download registered document' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/i)
+
+  expect(problems).toEqual([])
 })

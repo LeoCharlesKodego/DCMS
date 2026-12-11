@@ -5,6 +5,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DocumentConfigurationController;
 use App\Http\Controllers\UserAdministrationController;
 use App\Http\Controllers\InstitutionConfigurationController;
+use App\Http\Controllers\SetupStatusController;
+use App\Http\Controllers\HostNetworkController;
 use App\Http\Controllers\DocumentRegistryController;
 use App\Http\Controllers\DocumentVersionController;
 use App\Http\Controllers\DocumentLifecycleController;
@@ -20,6 +22,7 @@ use App\Http\Controllers\Phase4BSettingsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsurePasswordChanged;
+use App\Http\Middleware\EnsureSetupComplete;
 use App\Http\Middleware\EnsureSystemAdministrator;
 use App\Http\Middleware\EnsureRolePermission;
 
@@ -34,7 +37,7 @@ Route::middleware('web')->group(function () {
     Route::get('/auth/csrf-cookie', [AuthController::class, 'csrfCookie']);
     Route::post('/auth/login', [AuthController::class, 'login']);
 
-    Route::middleware(['auth:web', 'auth.session', EnsureActiveAccount::class, EnsurePasswordChanged::class])->group(function () {
+    Route::middleware(['auth:web', 'auth.session', EnsureActiveAccount::class, EnsurePasswordChanged::class, EnsureSetupComplete::class])->group(function () {
         Route::get('/auth/user', [AuthController::class, 'user']);
         Route::patch('/auth/account', [AuthController::class, 'updateAccount']);
         Route::get('/dashboard', [DashboardController::class, 'show']);
@@ -42,10 +45,14 @@ Route::middleware('web')->group(function () {
         Route::post('/auth/password', [AuthController::class, 'changePassword']);
         Route::middleware(EnsureSystemAdministrator::class)->group(function () {
             Route::post('/admin/users/{user}/password', [AuthController::class, 'resetUserPassword']);
+            Route::post('/admin/documents/{document}/versions/{documentVersion}/reviewer', [DocumentLifecycleController::class, 'releaseReviewer']);
             Route::get('/admin/access', [UserAdministrationController::class, 'index']);
+            Route::get('/admin/setup-status', [SetupStatusController::class, 'show']);
             Route::get('/admin/institution', [InstitutionConfigurationController::class, 'showInstitution']);
             Route::put('/admin/institution', [InstitutionConfigurationController::class, 'updateInstitution']);
             Route::get('/admin/institution/logo', [InstitutionConfigurationController::class, 'institutionLogo']);
+            Route::get('/admin/host-network/choices', [HostNetworkController::class, 'choices']);
+            Route::post('/admin/host-network/check', [HostNetworkController::class, 'check']);
             Route::get('/admin/organizational-units', [InstitutionConfigurationController::class, 'indexUnits']);
             Route::post('/admin/organizational-units', [InstitutionConfigurationController::class, 'storeUnit']);
             Route::patch('/admin/organizational-units/{organizationalUnit}', [InstitutionConfigurationController::class, 'updateUnit']);
@@ -72,6 +79,7 @@ Route::middleware('web')->group(function () {
         Route::post('/documents', [DocumentRegistryController::class, 'store']);
         Route::post('/documents/{document}/versions', [DocumentVersionController::class, 'store']);
         Route::post('/documents/{document}/versions/{documentVersion}/files', [DocumentVersionController::class, 'replaceFiles']);
+        Route::get('/documents/{document}/versions/{documentVersion}/submit-options', [DocumentLifecycleController::class, 'submitOptions']);
         Route::post('/documents/{document}/versions/{documentVersion}/actions', [DocumentLifecycleController::class, 'act']);
         Route::post('/documents/{document}/versions/{documentVersion}/workflow-decisions', [DocumentWorkflowController::class, 'store']);
         Route::get('/distribution/target-options', [DocumentDistributionController::class, 'options']);

@@ -43,10 +43,26 @@ return new class extends Migration
             );
         }
 
+        // MySQL keeps a foreign key's name when its column is renamed, so the
+        // old `documents_registered_by_user_id_foreign` would still exist and
+        // block re-adding `registered_by_user_id` below. SQLite keeps foreign
+        // keys inline and cannot drop them, so this step is MySQL-only.
+        if ($this->isMySql()) {
+            Schema::table('documents', function (Blueprint $table): void {
+                $table->dropForeign(['registered_by_user_id']);
+            });
+        }
+
         Schema::table('documents', function (Blueprint $table): void {
             $table->renameColumn('registered_at', 'code_assigned_at');
             $table->renameColumn('registered_by_user_id', 'code_assigned_by_user_id');
         });
+
+        if ($this->isMySql()) {
+            Schema::table('documents', function (Blueprint $table): void {
+                $table->foreign('code_assigned_by_user_id')->references('id')->on('users')->nullOnDelete();
+            });
+        }
 
         Schema::table('documents', function (Blueprint $table): void {
             $table->string('current_revision_label', 16)->nullable()->change();
@@ -158,14 +174,31 @@ return new class extends Migration
             $table->dropColumn(['registered_at', 'registered_by_user_id', 'next_review_date']);
         });
 
+        if ($this->isMySql()) {
+            Schema::table('documents', function (Blueprint $table): void {
+                $table->dropForeign(['code_assigned_by_user_id']);
+            });
+        }
+
         Schema::table('documents', function (Blueprint $table): void {
             $table->renameColumn('code_assigned_at', 'registered_at');
             $table->renameColumn('code_assigned_by_user_id', 'registered_by_user_id');
         });
 
+        if ($this->isMySql()) {
+            Schema::table('documents', function (Blueprint $table): void {
+                $table->foreign('registered_by_user_id')->references('id')->on('users')->nullOnDelete();
+            });
+        }
+
         Schema::table('documents', function (Blueprint $table): void {
             $table->string('current_revision_label', 16)->nullable(false)->change();
         });
+    }
+
+    private function isMySql(): bool
+    {
+        return DB::getDriverName() === 'mysql';
     }
 
     /** @return list<int> */

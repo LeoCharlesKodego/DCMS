@@ -8,7 +8,7 @@ const KMT = 'kmt@example.test'
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()

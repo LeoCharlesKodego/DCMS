@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { localCredentials, seedSampleDocuments } from './support/credentials'
+import { seedSampleDocuments } from './support/credentials'
 import { watchConsole } from './support/session'
+import { chooseSubmitReviewer } from './support/submitReviewer'
 
 // Real-data coverage for the fixed five-step workflow: adding a register entry,
 // acknowledging a distributed version, a full pass to step-5 registration, and
@@ -10,7 +11,7 @@ import { watchConsole } from './support/session'
 const SAMPLE_PASSWORD = 'LocalDemo!2026'
 const OWNER = 'process.owner@example.test'
 const KMT = 'kmt@example.test'
-const DIVISION_HEAD = 'division.head@example.test'
+const DIVISION_HEAD = 'reviewer.two@example.test' // Draft submits go to the free second Reviewer; the primary Reviewer stays reserved by the seeded returned sample (D-082).
 const MCC = 'mcc@example.test'
 const KMT_RELEASE = 'kmt.release@example.test'
 const STAFF = 'staff.recipient@example.test'
@@ -36,14 +37,14 @@ function addYears(value: string, years: number) {
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   // The session probe settles asynchronously, so wait for either state before choosing.
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()
     await expect(emailField).toBeVisible()
   }
-  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Username or email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
@@ -156,16 +157,15 @@ test('a distributed version can be acknowledged from the receipt inbox', async (
 test('a draft is approved and registered with a Rev, dates, and a Document Control Register row', async ({ page }) => {
   test.setTimeout(300_000)
   const problems = watchConsole(page, { ignoreStatuses: [422] })
-  const { email: localEmail, password: localPassword } = localCredentials()
 
-  // The disposable local account is KMT plus a Process Owner scope for the sample
-  // unit, so it submits the draft at step 1.
-  await signInAs(page, localEmail, localPassword)
+  // The seeded sample Process Owner owns the sample draft, so it submits at step 1.
+  await signInAs(page, OWNER)
   await openRegistry(page)
   let detail = await openDetails(page, 'Sample — Draft procedure')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Draft')
   // Before step 5 the version has no Rev at all.
   await expect(detail.getByText('Pending registration', { exact: true }).first()).toBeVisible()
+  await chooseSubmitReviewer(detail)
   await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('Submitted Sample — Draft procedure for Division: Review.')
   await expect(detail.locator('.version-head .stamp')).toHaveText('Submitted')

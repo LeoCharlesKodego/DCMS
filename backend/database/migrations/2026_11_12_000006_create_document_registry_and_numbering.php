@@ -20,8 +20,8 @@ return new class extends Migration
             $table->boolean('is_conflicted')->default(false);
             $table->boolean('is_active')->default(true);
             $table->timestamps();
-            $table->index(['component_type', 'is_active', 'is_conflicted']);
-            $table->index(['parent_service_id', 'component_type', 'is_active']);
+            $table->index(['component_type', 'is_active', 'is_conflicted'], 'doc_code_comp_type_active_conflict_idx');
+            $table->index(['parent_service_id', 'component_type', 'is_active'], 'doc_code_comp_parent_type_active_idx');
             $table->index('code');
         });
 
@@ -80,7 +80,7 @@ return new class extends Migration
             $table->timestamp('assigned_at');
             $table->timestamps();
             $table->unique(['code_prefix', 'sequence_number']);
-            $table->index(['assigned_by_user_id', 'assigned_at']);
+            $table->index(['assigned_by_user_id', 'assigned_at'], 'master_code_reg_assignee_assigned_idx');
         });
     }
 

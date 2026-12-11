@@ -10,15 +10,18 @@ for the authoritative steps, transitions, actors, and rules.
 3. Draft prepared or source file uploaded
 4. KMT assigns the official base code; the document becomes `code_assigned`
 5. **Owner: Creation / Revision** — the Process Owner submits the version
-6. **Division: Review** — the Reviewer who owns the document forwards it to
-   KMT, or returns it to the owner with a comment
-7. **KMT: Format Review** — KMT accepts the submitted checks, or returns it for
-   correction with a comment
-8. **MCC: Approval** — the Medical Center Chief approves, returns, or rejects with
-   a comment
+6. **Division: Review** — the Reviewer chosen by the Owner at submit time forwards it to KMT, or returns it to the owner with a comment. Cross-committee review is allowed; the Reviewer is busy until the document is forwarded to KMT.
+7. **KMT: Format Review** — KMT accepts the submitted checks, or returns it for correction with a comment
+8. **MCC: Approval** — the Medical Center Chief approves, returns, or rejects with a comment
+
+**Direct path (D-086):** For committees with "May submit directly to MCC" enabled, the Owner submits directly to MCC approval at step 6D, skipping Division: Review and KMT Format Review. MCC acts as both reviewer and approver. After MCC approval, the version goes directly to registration/release at step 9D, bypassing KMT Registration and Archiving as a separate step. The normal five-step chain is unchanged for all other committees.
 9. **KMT: Registration and Archiving** — KMT registers the version, assigns the
    Rev label, records the effective date, retention, and next review date, and
-   supersedes the prior release
+   supersedes the prior release. As the archiving authority, KMT may then
+   download the registered (released or superseded) file from the register or
+   preview, or print it from the preview (D-088); the download is the exact
+   stored file and is audit-logged. Other roles preview registered documents
+   only; the Owner edit download applies only while Drafting/Returned.
 10. Distribution
 11. Acknowledgment and/or training
 12. Periodic review
@@ -34,6 +37,7 @@ Possible version statuses:
 
 - draft
 - submitted (waiting on Division: Review)
+- submitted (direct path, waiting on MCC: Approval)
 - in_review (waiting on KMT: Format Review)
 - returned_for_revision (returned to the owner by any step, or rejected by the MCC)
 - ready_for_approval (waiting on MCC: Approval)

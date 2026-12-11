@@ -116,6 +116,7 @@ Stores each KMT code assignment independently of the Document Control Register. 
 | `change_summary` | text, nullable | Change reason/summary for this version |
 | `status` | varchar | Current version state; separate from document/workflow state (`scheduled` retired) |
 | `created_by_user_id` | unsigned bigint | FK to user who created the version |
+| `reviewer_id` | unsigned bigint, nullable | FK to `users.id`; the Reviewer chosen by the Owner at submit time for Division: Review (D-082/D-083). Null for direct-to-MCC submissions. |
 
 Uploaded versions start in `draft`. The lifecycle service enforces submission, review, return, approval, step-5 registration, and supersession transitions and records each change in `audit_events`. Registration (not a separate release) assigns the Rev/version code, effective date, retention, next review date, and supersession data. It applies source authority only where the original guideline specifies it; unresolved document-type authority remains blocked for later workflow configuration. Approval, Process Owner date proposal, KMT date confirmation, and release are separate audit events. A status string alone cannot authorize an action.
 
@@ -166,6 +167,7 @@ Suggested indexes: (`target_type`, `target_id`, `occurred_at`), (`document_id`, 
 - One version has zero or more files; each file belongs to one version.
 - One document has zero or more audit events; an event may refer to its document timeline or to a version/file through its typed target reference.
 - User and organizational-unit relationships depend on the actual Phase 2 tables and their approved scope model.
+- **D-080 (2026-12-09):** `organizational_units` is repurposed as committees. The only grouping is a committee; no offices, divisions, or sections. New columns: `is_committee` (boolean, default true) and `direct_to_mcc` (boolean, default false). `organizational_unit_id` on `user_role_assignments`, `documents.owning_unit_id`, and `distribution_targets.organizational_unit_id` now reference committees. `target_type` on `distribution_targets` uses `committee` instead of `organizational_unit`.
 
 ## Open decisions and items deferred
 
@@ -220,7 +222,7 @@ One issue event for one released version.
 
 The intended scope supplied for a distribution. One target row identifies exactly one organizational unit, role, or individual user through nullable foreign keys and a required `target_type`. A database check constraint should require the matching foreign-key column and reject the other two. All targets belong to one `document_distributions` row. Store a `target_label_snapshot` for historical display. Preserve target definitions after issue; do not re-resolve them when role assignments change.
 
-Proposed columns: `id`, `document_distribution_id`, `target_type`, nullable `organizational_unit_id`, nullable `role_id`, nullable `user_id`, `target_label_snapshot`, and timestamps. Foreign keys restrict deletion. Use separate unique constraints on (`document_distribution_id`, `organizational_unit_id`), (`document_distribution_id`, `role_id`), and (`document_distribution_id`, `user_id`) to prevent duplicate targets of each type. A single composite unique constraint is insufficient with nullable target columns because MySQL permits repeated null values in unique indexes.
+Proposed columns: `id`, `document_distribution_id`, `target_type`, nullable `organizational_unit_id` (references `organizational_units.id`, which is repurposed as a committee per D-080), nullable `role_id`, nullable `user_id`, `target_label_snapshot`, and timestamps. Foreign keys restrict deletion. `target_type` values are `committee`, `role`, or `user` (was `organizational_unit` before D-080). Use separate unique constraints on (`document_distribution_id`, `organizational_unit_id`), (`document_distribution_id`, `role_id`), and (`document_distribution_id`, `user_id`) to prevent duplicate targets of each type. A single composite unique constraint is insufficient with nullable target columns because MySQL permits repeated null values in unique indexes.
 
 #### `distribution_recipients`
 

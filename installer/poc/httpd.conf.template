@@ -1,0 +1,99 @@
+# DCMS Host runtime proof-of-concept (stage 1). Generated file: edit
+# installer/poc/httpd.conf.template and rerun bootstrap.ps1.
+#
+# One origin on port @@PORT@@: / serves the built client, /api reaches Laravel
+# through mod_fcgid. Nothing here changes Windows network settings.
+
+ServerRoot "@@POC_HOME@@/apache"
+ServerName localhost:@@PORT@@
+Listen @@BIND_ADDRESS@@:@@PORT@@
+
+PidFile "@@POC_HOME@@/logs/httpd.pid"
+ErrorLog "@@POC_HOME@@/logs/apache-error.log"
+LogLevel warn
+DefaultRuntimeDir "@@POC_HOME@@/logs"
+
+LoadModule access_compat_module modules/mod_access_compat.so
+LoadModule alias_module modules/mod_alias.so
+LoadModule authz_core_module modules/mod_authz_core.so
+LoadModule authz_host_module modules/mod_authz_host.so
+LoadModule dir_module modules/mod_dir.so
+LoadModule env_module modules/mod_env.so
+LoadModule fcgid_module modules/mod_fcgid.so
+LoadModule filter_module modules/mod_filter.so
+LoadModule headers_module modules/mod_headers.so
+LoadModule log_config_module modules/mod_log_config.so
+LoadModule mime_module modules/mod_mime.so
+LoadModule rewrite_module modules/mod_rewrite.so
+LoadModule setenvif_module modules/mod_setenvif.so
+
+TypesConfig conf/mime.types
+
+<IfModule log_config_module>
+    LogFormat "%h %l %u %t \"%r\" %>s %b %D" poc
+    CustomLog "@@POC_HOME@@/logs/apache-access.log" poc
+</IfModule>
+
+# mod_fcgid supervises php-cgi.exe; PHP reads the proof-of-concept php.ini.
+<IfModule fcgid_module>
+    FcgidInitialEnv PHPRC "@@POC_HOME@@/conf/php.ini"
+    FcgidInitialEnv PHP_FCGI_MAX_REQUESTS 2000
+    FcgidMaxRequestsPerProcess 2000
+    FcgidMaxProcesses 6
+    FcgidIOTimeout 180
+    FcgidBusyTimeout 180
+    FcgidIdleTimeout 60
+    FcgidMaxRequestLen 52428800
+</IfModule>
+
+# One document root holds the built client and the front-controller loader.
+# An /api alias would make Symfony treat /api as the base URL and strip it, so
+# the loader (written by bootstrap.ps1) requires backend/public/index.php from a
+# plain /index.php location instead. The client keeps its own rewritten routes.
+DocumentRoot "@@POC_HOME@@/www"
+<Directory "@@POC_HOME@@/www">
+    Options -Indexes +FollowSymLinks +ExecCGI
+    AllowOverride None
+    Require all granted
+    DirectoryIndex index.html
+
+    FcgidWrapper "@@POC_HOME@@/php/php-cgi.exe" .php
+    <FilesMatch "\.php$">
+        SetHandler fcgid-script
+    </FilesMatch>
+
+    RewriteEngine On
+    # API requests go to Laravel's front controller with their original path.
+    RewriteCond %{REQUEST_URI} ^/api/
+    RewriteRule ^ index.php [L]
+    # Everything else is the single-page client.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.html [L]
+
+    # Laravel reads real environment variables before .env, so the proof-of-concept
+    # database never depends on editing backend/.env.
+    SetEnv APP_NAME "DCMS"
+    SetEnv APP_ENV "production"
+    SetEnv APP_KEY "@@APP_KEY@@"
+    SetEnv APP_DEBUG "false"
+    SetEnv APP_URL "http://127.0.0.1:@@PORT@@"
+    SetEnv APP_VERSION "1.0.0"
+    SetEnv LOG_CHANNEL "single"
+    SetEnv LOG_LEVEL "warning"
+    SetEnv DB_CONNECTION "mysql"
+    SetEnv DB_HOST "127.0.0.1"
+    SetEnv DB_PORT "@@MYSQL_PORT@@"
+    SetEnv DB_DATABASE "@@DB_NAME@@"
+    SetEnv DB_USERNAME "@@DB_USER@@"
+    SetEnv DB_PASSWORD "@@DB_PASSWORD@@"
+    SetEnv SESSION_DRIVER "database"
+    SetEnv SESSION_COOKIE "dcms_session"
+    SetEnv SESSION_SECURE_COOKIE "false"
+    SetEnv CACHE_STORE "file"
+    SetEnv QUEUE_CONNECTION "sync"
+    SetEnv FILESYSTEM_DISK "local"
+    SetEnv BROADCAST_CONNECTION "log"
+    SetEnv MAIL_MAILER "log"
+    SetEnv BCRYPT_ROUNDS "12"
+</Directory>

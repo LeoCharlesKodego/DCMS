@@ -129,22 +129,18 @@ class DevSampleDocuments extends Command
         $draftVersion = $uploadDraft($draft, $draftCode);
 
         // 3. Returned by the Division Head: returned forms plus a resubmit path.
+        // Created last because a returned document keeps its Reviewer reserved
+        // until KMT receives the next pass (D-082), so it cannot share the one
+        // seeded Reviewer with the samples that are still moving.
         $returned = $makeDocument('Returned procedure');
         $returnedCode = $assignCode($returned);
         $returnedVersion = $uploadDraft($returned, $returnedCode);
-        $returnedVersion = $lifecycle->act($returnedVersion, $owner, 'submit');
-        $workflow->recordDecision(
-            $returnedVersion,
-            $divisionHead,
-            'returned_for_revision',
-            'Sample: fictional submission returned so the correction form can be exercised.',
-        );
 
         // 4. Released with an exact-version distribution requiring acknowledgment.
         $released = $makeDocument('Released procedure');
         $releasedCode = $assignCode($released);
         $releasedVersion = $uploadDraft($released, $releasedCode);
-        $releasedVersion = $lifecycle->act($releasedVersion, $owner, 'submit');
+        $releasedVersion = $lifecycle->act($releasedVersion, $owner, 'submit', ['reviewer_id' => $divisionHead->id]);
         $workflow->recordDecision($releasedVersion, $divisionHead, 'reviewed', 'Sample: fictional Division Head review recorded.');
         $workflow->recordDecision($releasedVersion, $kmt, 'verified', 'Sample: fictional submission checks reviewed.');
         $workflow->recordDecision($releasedVersion, $mcc, 'approved', 'Sample: fictional final approval recorded.');
@@ -181,10 +177,19 @@ class DevSampleDocuments extends Command
         ]);
         $audit->record('document_version', $legacyReleased->id, $legacy, $kmtRelease, 'version.registered', 'draft', 'released');
         $legacyNext = $uploadDraft($legacy, $legacyCode, ['change_summary' => 'Sample: fictional revision behind a source label.']);
-        $legacyNext = $lifecycle->act($legacyNext, $owner, 'submit');
+        $legacyNext = $lifecycle->act($legacyNext, $owner, 'submit', ['reviewer_id' => $divisionHead->id]);
         $workflow->recordDecision($legacyNext, $divisionHead, 'reviewed', 'Sample: fictional Division Head review recorded.');
         $workflow->recordDecision($legacyNext, $kmt, 'verified', 'Sample: fictional submission checks reviewed.');
         $workflow->recordDecision($legacyNext, $mcc, 'approved', 'Sample: fictional final approval recorded.');
+
+        // 3 (continued). Return last so the reserved Reviewer is not reused above.
+        $returnedVersion = $lifecycle->act($returnedVersion, $owner, 'submit', ['reviewer_id' => $divisionHead->id]);
+        $workflow->recordDecision(
+            $returnedVersion,
+            $divisionHead,
+            'returned_for_revision',
+            'Sample: fictional submission returned so the correction form can be exercised.',
+        );
 
         $this->grantLocalOwnerScope($unitId);
 

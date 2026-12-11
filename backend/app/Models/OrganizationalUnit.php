@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OrganizationalUnit extends Model
 {
-    protected $fillable = ['parent_id', 'name', 'unit_type', 'is_active'];
+    protected $fillable = ['parent_id', 'name', 'unit_type', 'is_committee', 'direct_to_mcc', 'is_active'];
 
     protected function casts(): array
     {

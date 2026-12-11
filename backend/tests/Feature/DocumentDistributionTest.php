@@ -142,7 +142,7 @@ class DocumentDistributionTest extends TestCase
 
         $distribution = app(DocumentDistributionService::class)->issue($version, $issuer, [
             'targets' => [
-                ['target_type' => 'organizational_unit', 'target_id' => $unitId],
+                ['target_type' => 'committee', 'target_id' => $unitId],
                 ['target_type' => 'role', 'target_id' => $role->id],
                 ['target_type' => 'user', 'target_id' => $recipient->id],
             ],
@@ -160,7 +160,7 @@ class DocumentDistributionTest extends TestCase
     {
         $issuer = $this->user('kmt@example.test');
         $recipient = $this->user('recipient@example.test');
-        $unit = OrganizationalUnit::query()->create(['name' => 'Clinical Unit', 'unit_type' => 'service', 'is_active' => true]);
+        $unit = OrganizationalUnit::query()->create(['name' => 'Clinical Unit', 'unit_type' => 'service', 'is_active' => true, 'is_committee' => true]);
         $documentType = DocumentType::query()->create(['code' => 'PROC', 'name' => 'Procedure', 'is_active' => true]);
         $role = Role::query()->create(['code' => 'KMT', 'name' => 'Knowledge Management Team', 'is_active' => true]);
         $permission = Permission::query()->create(['code' => 'document.distribute', 'description' => 'KMT distributes released versions.']);

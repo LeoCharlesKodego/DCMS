@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { localCredentials, seedSampleDocuments } from './support/credentials'
+import { E2E_OWNER_EMAIL, localCredentials, seedSampleDocuments } from './support/credentials'
 import { watchConsole } from './support/session'
+import { chooseSubmitReviewer } from './support/submitReviewer'
 
 // Real-data coverage for the review screen. Samples come from
 // Database\Seeders\LocalPhase8DemoSeeder; nothing here is mocked.
@@ -8,13 +9,13 @@ import { watchConsole } from './support/session'
 const SAMPLE_PASSWORD = 'LocalDemo!2026'
 const KMT = 'kmt@example.test'
 const MCC = 'mcc@example.test'
-const DIVISION_HEAD = 'division.head@example.test'
+const DIVISION_HEAD = 'reviewer.two@example.test' // Draft submits go to the free second Reviewer; the primary Reviewer stays reserved by the seeded returned sample (D-082).
 const STAFF = 'staff.recipient@example.test'
 
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()
@@ -77,10 +78,9 @@ test('the Division Head reviews step 2 and gets the next pass after resubmission
   test.setTimeout(240_000)
   const problems = watchConsole(page, { ignoreStatuses: [422] })
 
-  // The disposable local account owns the sample unit, so it can submit the draft and
-  // put revision 1.0 into step 2 of the fixed workflow.
-  const { email, password } = localCredentials()
-  await signInAs(page, email, password)
+  // The seeded sample Process Owner owns the draft, so it can submit it and put
+  // revision 1.0 into step 2 of the fixed workflow.
+  await signInAs(page, E2E_OWNER_EMAIL)
   await openScreen(page, 'Document registry')
   const registryRow = page.getByRole('region', { name: /Document control register/ }).locator('tbody tr').filter({ hasText: 'Sample — Draft procedure' }).first()
   const toggle = registryRow.locator('button[aria-controls^="document-detail-"]')
@@ -90,6 +90,7 @@ test('the Division Head reviews step 2 and gets the next pass after resubmission
     await page.keyboard.press('Enter')
   }
   const detail = page.locator(`#${detailId}`)
+  await chooseSubmitReviewer(detail)
   await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('for Division: Review')
 
@@ -134,7 +135,7 @@ test('the Division Head reviews step 2 and gets the next pass after resubmission
   await expect(page.getByRole('status')).toContainText('Recorded Return to Owner')
 
   // The owner resubmits the corrected version.
-  await signInAs(page, email, password)
+  await signInAs(page, E2E_OWNER_EMAIL)
   await openScreen(page, 'Document registry')
   const resubmitRow = page.getByRole('region', { name: /Document control register/ }).locator('tbody tr').filter({ hasText: 'Sample — Draft procedure' }).first()
   const resubmitToggle = resubmitRow.locator('button[aria-controls^="document-detail-"]')
@@ -143,6 +144,7 @@ test('the Division Head reviews step 2 and gets the next pass after resubmission
     await resubmitToggle.focus()
     await page.keyboard.press('Enter')
   }
+  await chooseSubmitReviewer(page.locator(`#${resubmitDetailId}`))
   await page.locator(`#${resubmitDetailId}`).getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('for Division: Review')
 

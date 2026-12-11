@@ -10,7 +10,6 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DocumentWorkflowService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -23,12 +22,29 @@ use Tests\TestCase;
  */
 class WorkflowEngineMigrationTest extends TestCase
 {
-    use RefreshDatabase;
-
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutMiddleware(AuthenticateSession::class);
+
+        // Both tests rewind the 000017 migration with DDL. MySQL commits implicitly
+        // on DDL, which destroys the wrapping transaction RefreshDatabase relies on
+        // and makes a later DB::transaction fail on a missing savepoint. Build a
+        // clean schema per test instead, and skip DatabaseMigrations' rollback:
+        // the workflow creates notifications, and 000015's down() refuses to drop
+        // operational-evidence tables that hold rows.
+        $this->artisan('migrate:fresh')->run();
+        $this->markSetupComplete();
+    }
+
+    protected function tearDown(): void
+    {
+        // These tests write rows outside a transaction, and later RefreshDatabase
+        // classes reuse this schema without re-migrating. Rebuild it so no fixture
+        // rows (for example a duplicate document_code_components source_key) leak
+        // into the rest of the suite.
+        $this->artisan('migrate:fresh')->run();
+        parent::tearDown();
     }
 
     public function test_retiring_the_workflow_engine_keeps_the_title_size_setting_and_its_history(): void
@@ -136,6 +152,23 @@ class WorkflowEngineMigrationTest extends TestCase
             'valid_from' => now()->toDateString(),
         ]);
 
+        // Submission now needs a free Reviewer in the owning committee (Q3 / D-082).
+        $reviewer = User::query()->create([
+            'name' => 'Migration Reviewer',
+            'email' => 'migration-reviewer@example.test',
+            'password' => 'password',
+            'is_active' => true,
+        ]);
+        $reviewerRole = Role::query()->create(['code' => 'DIVISION_HEAD', 'name' => 'Reviewer', 'is_active' => true]);
+        $reviewPermission = Permission::query()->create(['code' => 'document.review.division_head', 'description' => 'Division review.']);
+        $reviewerRole->permissions()->attach($reviewPermission->id, ['scope_type' => 'organizational_unit']);
+        $reviewer->roleAssignments()->create([
+            'role_id' => $reviewerRole->id,
+            'organizational_unit_id' => $unit->id,
+            'work_scope' => 'Migration resubmission review',
+            'valid_from' => now()->toDateString(),
+        ]);
+
         // Rewind to the engine the migration replaced and plant the rows it reads.
         $migration = require database_path('migrations/2026_11_25_000017_replace_workflow_engine_with_fixed_flow.php');
         $migration->down();
@@ -183,7 +216,7 @@ class WorkflowEngineMigrationTest extends TestCase
         // The owner resubmits the returned version: the new flow opens at step 2,
         // not at KMT verification or MCC approval.
         $this->actingAs($owner)
-            ->postJson("/api/documents/{$document->id}/versions/{$version->id}/actions", ['action' => 'submit'])
+            ->postJson("/api/documents/{$document->id}/versions/{$version->id}/actions", ['action' => 'submit', 'reviewer_id' => $reviewer->id])
             ->assertOk()
             ->assertJsonPath('data.status', 'submitted')
             ->assertJsonPath('data.workflow.step', DocumentWorkflowService::STEP_DIVISION_HEAD)

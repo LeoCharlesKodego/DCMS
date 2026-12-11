@@ -1,20 +1,21 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { localCredentials, seedSampleDocuments } from './support/credentials'
+import { E2E_OWNER_EMAIL, seedSampleDocuments } from './support/credentials'
 import { watchConsole } from './support/session'
+import { chooseSubmitReviewer } from './support/submitReviewer'
 
 // Real UI runs for the three return paths. Documents are created, coded,
 // uploaded, and submitted through the running Laravel API; the reviewer and
 // owner then act in the browser, so every decision and comment is real.
 
 const SAMPLE_PASSWORD = 'LocalDemo!2026'
-const DIVISION_HEAD = 'division.head@example.test'
+const DIVISION_HEAD = 'reviewer.two@example.test' // Draft submits go to the free second Reviewer; the primary Reviewer stays reserved by the seeded returned sample (D-082).
 const KMT = 'kmt@example.test'
 const MCC = 'mcc@example.test'
 
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()
@@ -56,14 +57,15 @@ function decisionForm(detail: Locator, decision: string) {
 }
 
 async function submitForReview(detail: Locator) {
+  await chooseSubmitReviewer(detail)
   await detail.getByRole('button', { name: 'Submit for Division: Review', exact: true }).click()
 }
 
 /** Rebuilds the fictional samples, then submits the seeded draft at step 1. */
 async function submitSampleDraft(page: Page) {
   seedSampleDocuments()
-  const { email, password } = localCredentials()
-  await signInAs(page, email, password)
+  // The seeded sample Process Owner owns the draft, so it submits at step 1.
+  await signInAs(page, E2E_OWNER_EMAIL)
   await openRegistry(page)
   const detail = await openDetails(page, 'Sample — Draft procedure')
   await submitForReview(detail)
@@ -90,8 +92,7 @@ async function reviewReturn(page: Page, title: string, reviewer: string, decisio
 }
 
 async function ownerResubmits(page: Page, title: string, comment: string) {
-  const { email, password } = localCredentials()
-  await signInAs(page, email, password)
+  await signInAs(page, E2E_OWNER_EMAIL)
   await openRegistry(page)
   const detail = await openDetails(page, title)
 
@@ -117,8 +118,7 @@ async function expectNotPastDivision(page: Page, title: string) {
     }
   }
   // The owner's own copy sits at step 2, not at a later step.
-  const { email, password } = localCredentials()
-  await signInAs(page, email, password)
+  await signInAs(page, E2E_OWNER_EMAIL)
   await openRegistry(page)
   const detail = await openDetails(page, title)
   const progress = detail.getByRole('region', { name: /Approval workflow progress/ }).first()
@@ -211,8 +211,7 @@ test('MCC return and reject: the owner sees every comment and each correction st
   await reviewReturn(page, title, MCC, 'Rejected', rejectComment)
 
   // The owner sees both MCC comments, oldest kept, and can correct again.
-  const { email, password } = localCredentials()
-  await signInAs(page, email, password)
+  await signInAs(page, E2E_OWNER_EMAIL)
   await openRegistry(page)
   detail = await openDetails(page, title)
   const history = detail.locator('.return-history')

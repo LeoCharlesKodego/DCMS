@@ -1,3 +1,12 @@
+export type SetupItem = { key: string; label: string; done: boolean }
+
+export type SetupStatus = {
+  completed: boolean
+  completed_at: string | null
+  items: SetupItem[]
+  database?: { engine: string; location: string | null }
+}
+
 export const uploadLimitLabel = import.meta.env.MODE === 'ngrok' ? '2 MiB' : '50 MiB'
 
 /** A single return or rejection in a version's full history. */
@@ -103,6 +112,7 @@ export type DocumentFileRow = {
   uploaded_at: string | null
   is_current: boolean
   can_download_for_edit: boolean
+  can_download_registered?: boolean
   detected_fonts: string[]
 }
 

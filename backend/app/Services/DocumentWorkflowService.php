@@ -5,13 +5,14 @@ namespace App\Services;
 use App\Models\Document;
 use App\Models\DocumentVersion;
 use App\Models\DocumentWorkflowDecision;
+use App\Models\OrganizationalUnit;
 use App\Models\SubmissionValidationRun;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The single fixed ONP document workflow. It applies to every document type:
+ * The single fixed document workflow. It applies to every document type:
  *
  * 1. The Process Owner submits the version.
  * 2. The Division Head who owns the document's unit reviews it, and may return it
@@ -31,6 +32,10 @@ class DocumentWorkflowService
     public const STEP_DIVISION_HEAD = 'division_head_review';
     public const STEP_KMT_VERIFICATION = 'kmt_verification';
     public const STEP_MCC_APPROVAL = 'mcc_approval';
+    // Direct path (D-086): MCC acts as both reviewer and approver for committees
+    // where "May submit directly to MCC" is enabled. Skips Division: Review and
+    // KMT Format Review; goes directly to registration after MCC approval.
+    public const STEP_DIRECT_MCC = 'mcc_direct_approval';
     // The stored step key keeps its historical value so existing rows and audit
     // events stay valid; the step itself is now registration and archiving.
     public const STEP_KMT_REGISTRATION = 'kmt_release';
@@ -58,6 +63,15 @@ class DocumentWorkflowService
         self::STEP_MCC_APPROVAL => [
             'number' => 4,
             'label' => 'MCC: Approval',
+            'action' => 'approval',
+            'permission' => 'document.master_copy.approve.manual_sop_guideline',
+            'permission_scope' => 'institution',
+            'waiting_on' => 'the Medical Center Chief',
+            'decisions' => ['approved', 'returned_for_revision', 'rejected'],
+        ],
+        self::STEP_DIRECT_MCC => [
+            'number' => 4,
+            'label' => 'MCC: Approval (direct path)',
             'action' => 'approval',
             'permission' => 'document.master_copy.approve.manual_sop_guideline',
             'permission_scope' => 'institution',
@@ -178,7 +192,7 @@ class DocumentWorkflowService
         $label = match (true) {
             $decision->decision_type === 'rejected' => 'Rejected',
             $decision->step_key === self::STEP_DIVISION_HEAD => 'Return to Owner',
-            $decision->step_key === self::STEP_MCC_APPROVAL => 'Returned',
+            in_array($decision->step_key, [self::STEP_MCC_APPROVAL, self::STEP_DIRECT_MCC], true) => 'Returned',
             default => 'Corrections needed',
         };
 
@@ -202,7 +216,7 @@ class DocumentWorkflowService
     }
 
     /** Starts step 2, or opens the next pass after a return. */
-    public function begin(DocumentVersion $version, Document $document, User $actor): void
+    public function begin(DocumentVersion $version, Document $document, User $actor, ?int $reviewerId = null): void
     {
         abort_unless(
             $version->workflow_step === null && in_array($version->status, ['draft', 'returned_for_revision'], true),
@@ -211,10 +225,37 @@ class DocumentWorkflowService
         );
 
         $resubmission = (int) $version->workflow_pass_no > 0;
+
+        // A returned version always goes back to the Reviewer who handled it, so the
+        // Reviewer stays reserved across the return (D-082). A caller cannot swap in
+        // a different Reviewer while the original reservation is still held.
+        if ($resubmission && $version->reviewer_id !== null) {
+            abort_if(
+                $reviewerId !== null && (int) $reviewerId !== (int) $version->reviewer_id,
+                422,
+                'A returned document goes back to the Reviewer who returned it. Use the same Reviewer, or ask a system administrator to release the reservation.',
+            );
+            $reviewerId = (int) $version->reviewer_id;
+        }
+
+        $directToMcc = $this->isDirectToMccCommittee($document->owning_unit_id);
+
+        if ($directToMcc && $reviewerId === null) {
+            // Direct path (D-086): submit directly to MCC, skipping Division: Review
+            // and KMT Format Review. MCC acts as both reviewer and approver.
+            $this->beginDirectMcc($version, $document, $actor, $resubmission = (int) $version->workflow_pass_no > 0);
+            return;
+        }
+
+        if ($reviewerId !== null) {
+            $this->assertReviewerAvailable($reviewerId, $version->id);
+        }
+
         $version->update([
             'status' => 'submitted',
             'workflow_step' => self::STEP_DIVISION_HEAD,
             'workflow_pass_no' => (int) $version->workflow_pass_no + 1,
+            'reviewer_id' => $reviewerId,
         ]);
 
         $this->audit->record(
@@ -230,6 +271,42 @@ class DocumentWorkflowService
         );
 
         $this->notifications->submissionReady($version, $document, $actor);
+    }
+
+    /** Direct path: submit directly to MCC approval. */
+    private function beginDirectMcc(DocumentVersion $version, Document $document, User $actor, bool $resubmission): void
+    {
+        $version->update([
+            'status' => 'submitted',
+            'workflow_step' => self::STEP_DIRECT_MCC,
+            'workflow_pass_no' => (int) $version->workflow_pass_no + 1,
+            'reviewer_id' => null,
+        ]);
+
+        $this->audit->record(
+            'document_version',
+            $version->id,
+            $document,
+            $actor,
+            $resubmission ? 'workflow.resubmitted' : 'workflow.started',
+            'submitted',
+            self::STEP_DIRECT_MCC,
+            null,
+            ['step_key' => self::STEP_DIRECT_MCC, 'pass_no' => (int) $version->workflow_pass_no, 'direct_path' => true],
+        );
+
+        $this->audit->record('document_version', $version->id, $document, $actor, 'document.submission.direct_to_mcc', 'submitted', 'submitted', null, ['direct_path' => true]);
+
+        $this->notifications->submissionReady($version, $document, $actor);
+    }
+
+    /** Check whether the owning unit is a committee with "May submit directly to MCC" enabled. */
+    private function isDirectToMccCommittee(?int $unitId): bool
+    {
+        if ($unitId === null) {
+            return false;
+        }
+        return (bool) OrganizationalUnit::query()->whereKey($unitId)->value('direct_to_mcc');
     }
 
     public function recordDecision(DocumentVersion $version, User $actor, string $decisionType, ?string $comment = null): DocumentWorkflowDecision
@@ -309,6 +386,10 @@ class DocumentWorkflowService
             [$nextStatus, $nextStep, $eventType] = match ($stepKey) {
                 self::STEP_DIVISION_HEAD => ['in_review', self::STEP_KMT_VERIFICATION, 'version.reviewed'],
                 self::STEP_KMT_VERIFICATION => ['ready_for_approval', self::STEP_MCC_APPROVAL, 'version.verified'],
+                // The direct path still ends at KMT registration. MCC approval is
+                // never the release: registration assigns the Rev label and date
+                // (D-040, D-086), exactly like the normal five-step flow.
+                self::STEP_DIRECT_MCC => ['approved', self::STEP_KMT_REGISTRATION, 'version.approved'],
                 default => ['approved', self::STEP_KMT_REGISTRATION, 'version.approved'],
             };
 
@@ -325,9 +406,10 @@ class DocumentWorkflowService
                 default => $this->notifications->registrationReady($locked, $document, $actor),
             };
 
-            if ($stepKey === self::STEP_MCC_APPROVAL) {
-                $this->audit->record('document_version', $locked->id, $document, $actor, 'workflow.approved', self::STEP_MCC_APPROVAL, self::STEP_KMT_REGISTRATION, null, [
+            if (in_array($stepKey, [self::STEP_MCC_APPROVAL, self::STEP_DIRECT_MCC], true)) {
+                $this->audit->record('document_version', $locked->id, $document, $actor, 'workflow.approved', $stepKey, $nextStep, null, [
                     'self_action' => $isSelfAction,
+                    'direct_path' => $stepKey === self::STEP_DIRECT_MCC,
                 ]);
             }
 
@@ -369,6 +451,12 @@ class DocumentWorkflowService
             return false;
         }
 
+        // Cross-committee review: if a reviewer was chosen at submit time, only that
+        // reviewer may act at Division: Review, regardless of owning unit.
+        if ($step['permission'] === 'document.review.division_head' && $version->reviewer_id !== null) {
+            return (int) $actor->id === (int) $version->reviewer_id;
+        }
+
         $scopeUnitId = $step['permission_scope'] === 'organizational_unit' ? (int) $document->owning_unit_id : null;
 
         return $this->authorization->allows($actor, $step['permission'], $scopeUnitId);
@@ -381,7 +469,7 @@ class DocumentWorkflowService
             ->where('document_version_id', $version->id)
             ->where('pass_no', (int) $version->workflow_pass_no)
             ->where('actor_user_id', $actor->id)
-            ->whereIn('step_key', [self::STEP_DIVISION_HEAD, self::STEP_KMT_VERIFICATION, self::STEP_MCC_APPROVAL])
+            ->whereIn('step_key', [self::STEP_DIVISION_HEAD, self::STEP_KMT_VERIFICATION, self::STEP_MCC_APPROVAL, self::STEP_DIRECT_MCC])
             ->exists();
     }
 
@@ -417,5 +505,21 @@ class DocumentWorkflowService
             }
             $run->update(['findings' => $findings]);
         }
+    }
+
+    /**
+     * Ensure the chosen reviewer is not already holding another document. A
+     * Reviewer stays reserved from submit until they forward the version to KMT,
+     * and a Division return keeps the reservation because the version can only come
+     * back to them (D-082).
+     */
+    private function assertReviewerAvailable(int $reviewerId, int $excludeVersionId): void
+    {
+        $busy = DocumentVersion::query()
+            ->reservingReviewer($reviewerId)
+            ->where('id', '<>', $excludeVersionId)
+            ->exists();
+
+        abort_if($busy, 422, 'The chosen reviewer is already reviewing another document. Choose a different reviewer or wait until the current review is forwarded to KMT.');
     }
 }

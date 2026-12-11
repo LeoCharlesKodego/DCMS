@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { localCredentials, seedSampleDocuments } from './support/credentials'
+import { E2E_OWNER_EMAIL, seedSampleDocuments } from './support/credentials'
 import { watchConsole } from './support/session'
 
 // Real-data coverage for My tasks and Records & retention. The samples come from the
@@ -13,7 +13,7 @@ const RECORD_TITLE = 'Fictional browser test record'
 async function signInAs(page: Page, email: string, password = SAMPLE_PASSWORD) {
   await page.goto('/')
   const signOut = page.getByRole('button', { name: 'Sign out' })
-  const emailField = page.getByLabel('Email')
+  const emailField = page.getByLabel('Username or email')
   await expect.poll(async () => (await signOut.isVisible()) || (await emailField.isVisible())).toBe(true)
   if (await signOut.isVisible()) {
     await signOut.click()
@@ -39,8 +39,8 @@ test.beforeAll(() => {
 test('My tasks lists the lifecycle action waiting for the process owner', async ({ page }) => {
   test.setTimeout(120_000)
   const problems = watchConsole(page)
-  const { email, password } = localCredentials()
-  await signInAs(page, email, password)
+  // The waiting task belongs to the seeded sample Process Owner.
+  await signInAs(page, E2E_OWNER_EMAIL)
   await openScreen(page, 'My tasks')
 
   // The register's creation form belongs to the register, not to a work queue.

@@ -31,7 +31,7 @@ class DocumentCodeAssignmentTest extends TestCase
     public function test_kmt_assigns_a_code_and_the_audit_event_records_it(): void
     {
         $this->seed(OnpRolePermissionSeeder::class);
-        Institution::query()->create(['name' => 'Ospital ng Palawan', 'short_name' => 'ONP', 'timezone' => 'Asia/Manila']);
+        Institution::query()->findOrFail(1)->update(['name' => 'Sample Hospital', 'short_name' => 'SH', 'timezone' => 'Asia/Manila']);
         $unit = OrganizationalUnit::query()->create(['name' => 'Coding Unit', 'unit_type' => 'service', 'is_active' => true]);
         $kmt = $this->user('code-kmt@example.test', 'KMT');
         $document = $this->pendingCodeDocument($unit);
@@ -44,11 +44,11 @@ class DocumentCodeAssignmentTest extends TestCase
             'section_component_id' => $section->id,
             'document_type_component_id' => $type->id,
         ])->assertOk()
-            ->assertJsonPath('master_code_register_entry.base_code', 'ONP-TRN-OPS-PROC-001');
+            ->assertJsonPath('master_code_register_entry.base_code', 'SH-TRN-OPS-PROC-001');
 
         $this->assertDatabaseHas('master_code_register_entries', [
             'document_id' => $document->id,
-            'base_code' => 'ONP-TRN-OPS-PROC-001',
+            'base_code' => 'SH-TRN-OPS-PROC-001',
             'assigned_by_user_id' => $kmt->id,
         ]);
         $this->assertDatabaseHas('audit_events', [
@@ -68,7 +68,7 @@ class DocumentCodeAssignmentTest extends TestCase
     public function test_an_account_without_the_code_assignment_permission_is_rejected(): void
     {
         $this->seed(OnpRolePermissionSeeder::class);
-        Institution::query()->create(['name' => 'Ospital ng Palawan', 'short_name' => 'ONP', 'timezone' => 'Asia/Manila']);
+        Institution::query()->findOrFail(1)->update(['name' => 'Sample Hospital', 'short_name' => 'SH', 'timezone' => 'Asia/Manila']);
         $unit = OrganizationalUnit::query()->create(['name' => 'Coding Unit', 'unit_type' => 'service', 'is_active' => true]);
         $owner = $this->user('code-owner@example.test', 'PROCESS_OWNER', $unit->id);
         $document = $this->pendingCodeDocument($unit);

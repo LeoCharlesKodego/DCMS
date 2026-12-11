@@ -168,8 +168,10 @@ been edited under this phase. Tasks remain unchecked until implementation and ve
   - Done 2026-11-26: `DocumentLifecycleController` accepts `register` with `effective_date`, `retention_years`, `next_review_date`, `revision_kind`, `revision_label`, and `supersession_remark`/`supersession_remark_date`. Registering without `document.release.registered` is 403; registering outside step 5 is 422. The three retired actions return 422 naming `register` and never reach the old code path. The persisted step key `kmt_release` is deliberately unchanged for backward compatibility.
 - [x] 4C.4 Implement the registration transaction: assign Rev/version code, write `registered_at` and registering KMT user, record effective date, retention, and next review date, mark every prior `released` version `superseded` with `superseded_at`, record the SF/SS remark and date when supplied, and write the audit events. Build the Document Control Register row from stored data.
   - Done 2026-11-26: the registry payload assembles the register row from stored code, registered release, title, type, origination, effective date, registration timestamp and KMT, retention, and remarks; it also returns `effective_from` and `is_effective_from_future`.
-- [ ] 4C.5 Enforce D-041 on the server and in the interface: every return from Division, KMT, or MCC requires a comment; Returned and Rejected at MCC share the return outcome; resubmission always restarts at step 2; step-skipping transitions are refused; every return comment (actor, time, step, pass, text) is preserved and shown to the owner.
+- [x] 4C.5 Enforce D-041 on the server and in the interface: every return from Division, KMT, or MCC requires a comment; Returned and Rejected at MCC share the return outcome; resubmission always restarts at step 2; step-skipping transitions are refused; every return comment (actor, time, step, pass, text) is preserved and shown to the owner.
   - Server and notifications done 2026-11-26: every return requires a comment, rejection shares the return outcome, resubmission restarts at step 2, step-skipping is refused, and all return comments are returned as `return_history`. Local in-app notifications now cover submission/resubmission, Division forward, KMT acceptance, MCC approval, returns/rejections, and registration, addressed by current permission and scope with a per-recipient decision/pass dedupe key. The interface wiring (notification panel and return-history display) remains for Stage 5; email delivery is D-043 item 12. Full suite: 74 tests, 527 assertions.
+  - Verified 2026-12-10: ticked for implementation — server enforcement (return/reject requires a comment, `DocumentWorkflowService.php:329`) and return-history display are in code and covered by the full Feature suite (SQLite and MySQL 166/166 passed). Known remaining UI defect: `submitOptions` counts a returned version's own Reviewer as busy, blocking resubmission when that Reviewer is the only one listed (found in 2026-12-10 browser testing; tracked as its own fix, not a 4C.5 rule gap).
+  - Update 2026-12-10: defect fixed — `submitOptions()` now excludes the current version itself from the busy check (and orders reviewers by user id), so a returned document offers its pinned Reviewer for resubmission; a second demo Reviewer was seeded so samples no longer block each other. Full Chromium suite: 64 passed (including the Division/KMT/MCC return journeys in `returns-real-data.spec.ts`).
 - [x] 4C.6 Add tests for the three return paths — Division, KMT format review, and MCC — proving the document restarts at step 2 and cannot move directly to MCC. Add registration tests: no Rev before registration; Rev/version assigned at registration; effective date default and edit; next review default; prior version superseded; SF/SS remark; Document Control Register row; refusal of missing registration fields; refusal of a skipped step.
   - Done 2026-11-26 at service and HTTP level, including duplicate label → 422 through the endpoint, permission → 403 for Owner/Division Head/MCC/format reviewer, pre-step-5 → 422, retired actions → 422, pending/registered/future-effective registry payloads, and return-history access. Full suite: 68 tests, 486 assertions.
 - [x] 4C.7 Update the UAT scenarios, test evidence, training guide, and role guidance to the D-041/D-042 behavior; run the full PHPUnit suite and frontend build; present the phase for owner review.
@@ -195,37 +197,57 @@ Do not start until Phase 4C is verified and approved.
 Source: `governance/OPEN_DECISIONS.md` D-055 to D-067; `preview-prompt/Preview_Edit_Prompt_1_Record_Decisions.md`.
 
 - **A. Permissions, status guards, no-download, audit and snapshots** (build now, Prompt 2)
-  - [ ] A.1 Implement the permission policy (`canView`, `canEdit`, `canComment`, `canReturn`) mapping existing statuses onto Drafting / Returned / In review / Registered; report the mapping.
-  - [ ] A.2 Remove or disable every download/export route, button, and link; serve the file for preview only, inline, through an authorized route; keep storage on private disk.
-  - [ ] A.3 Implement the save-edit service seam (protected endpoint): `canEdit` check, store new file, keep original upload untouched, write snapshot (document, user, time, checksum, file path), re-run automatic format/code/duplicate checks, no version change, audit event.
-  - [ ] A.4 Write audit events for view, edit (save), comment, and return, reusing the existing audit log.
-  - [ ] A.5 Show "Uncontrolled, not for official use" in preview for every document not yet registered; remove it once registered.
+  - [x] A.1 Implement the permission policy (`canView`, `canEdit`, `canComment`, `canReturn`) mapping existing statuses onto Drafting / Returned / In review / Registered; report the mapping.
+  - Verified 2026-12-10: `DocumentPermissionPolicy` (`stageFor`, `canView`, `canEdit`, `canComment`, `canReturn`) maps Drafting/Returned/In review/Registered; covered by `DocumentPreviewPermissionTest` in the full Feature suite (SQLite and MySQL 166/166 passed).
+  - [x] A.2 Remove or disable every download/export route, button, and link; serve the file for preview only, inline, through an authorized route; keep storage on private disk.
+  - Verified 2026-12-10 as amended: files are served preview-only, inline, through the authorized preview route from private storage, and no export routes exist. The original "remove every download" wording was superseded by F.1 (D-071 Owner edit download) and D-088 (KMT registered download), which are the only routed downloads.
+  - [x] A.3 Implement the save-edit service seam (protected endpoint): `canEdit` check, store new file, keep original upload untouched, write snapshot (document, user, time, checksum, file path), re-run automatic format/code/duplicate checks, no version change, audit event.
+  - Verified 2026-12-10: save-edit endpoint checks `canEdit`, replaces current files keeping the original upload, writes the snapshot, re-runs automatic checks, and audits `version.edited` (`DocumentVersionController.php:40`); covered by `test_save_edit_writes_snapshot_keeps_original_reruns_checks_and_no_version_change`.
+  - [x] A.4 Write audit events for view, edit (save), comment, and return, reusing the existing audit log.
+  - Verified 2026-12-10: `document.viewed` on preview, `version.edited` on save-edit, and workflow decision/comment events on return all write to the append-only audit log; covered by the audit-events test in `DocumentPreviewPermissionTest`.
+  - [x] A.5 Show "Uncontrolled, not for official use" in preview for every document not yet registered; remove it once registered.
+  - Verified 2026-12-10: `DocumentRegistry.tsx` shows "Uncontrolled, not for official use" on the version card and in the preview dialog for every status except released/superseded (seen in the 2026-12-10 browser screenshot).
   - [ ] A.6 Rename Division Head to Reviewer in UI labels, messages, and docs; report DB role-key and code-identifier migration risk before migrating.
 - **B. PDF preview** (Prompt 2)
-  - [ ] B.1 Add a preview screen that shows PDFs inside DCMS, with the uncontrolled mark and role-aware actions (comment and return for Reviewer, KMT, and MCC; no edit control except for the Owner while editable). For DOCX, show a clear "preview not available yet" state. No conversion tooling.
+  - [x] B.1 Add a preview screen that shows PDFs inside DCMS, with the uncontrolled mark and role-aware actions (comment and return for Reviewer, KMT, and MCC; no edit control except for the Owner while editable). For DOCX, show a clear "preview not available yet" state. No conversion tooling.
+  - Verified 2026-12-10: the registry preview dialog serves PDF/image files inline inside DCMS with the uncontrolled mark and role-aware actions; the Edit control appears only for the Owner while Drafting/Returned (the editor itself is C.2). The "no conversion tooling" clause was superseded by section E.
 - **C. DOCX preview and in-browser editing** (OPEN — host/tooling decision not made)
-  - [ ] C.1 The editor is an optional module chosen at installation, via the editor-provider setting with the values `none`, `onlyoffice`, and `zetaoffice` (D-070). Only `none` is implemented now. D-067 (which editor) stays OPEN.
+  - [x] C.1 The editor is an optional module chosen at installation, via the editor-provider setting with the values `none`, `onlyoffice`, and `zetaoffice` (D-070). Only `none` is implemented now. D-067 (which editor) stays OPEN.
     - REVIEWER, KMT, AND MCC ARE VIEW-ONLY IN THE EDITOR. Do not use comment-only mode: comments made in the editor are stored inside the document file, which would change it. Their comments and returns stay in DCMS.
     - BIND EACH EDITOR SESSION TO THE OWNER who opened it. The save callback must reject a save from any other user, and must reject a save for a version whose status or owner no longer allows editing.
     - The Submit action must close the editor and force a save first, wait for the final save to arrive, and only then submit, so unsaved edits are never lost.
     - Create a snapshot only on editor close and on a manual save, not on every force-save or autosave.
     - ONLYOFFICE's Windows installer officially requires Windows Server 2016 or higher and is not supported on Windows 10/11.
     - All editor providers must save through the existing save-edit service (permissions, snapshot, re-run checks, audit); the editor-provider setting does not change these corrections.
-  - [ ] C.2 Integrate the chosen editor with the save-edit service so permissions, snapshots, re-checks, and audit stay in DCMS; disable download/print/export in the editor; use a short-lived signed document-fetch URL and verify the callback JWT.
-  - [ ] C.3 Keep the existing "DOCX/XLSX return 415 Preview not available yet" state until the editor is live. XLSX is covered by the editor; if the editor option is not chosen, use LibreOffice conversion for read-only preview.
-  - [ ] C.4 Test: Owner edit only in Drafting/Returned; Reviewer/KMT/MCC view-only; callback rejects the wrong user, status, or owner; Submit forces the final save; snapshots only on close and manual save; formatting fidelity; offline operation; memory use.
+    - Research update 2026-12-10 (D-067): owner chose to keep pursuing in-browser editing under an all-in-one constraint (installer bundles editor + runtime; no target downloads). Collabora CODE can be bundled as a 476.1 MB Docker image tar and its WOPI host contract was prototyped successfully standalone (edit/view tokens, lock, save-through with verification), but running it needs Docker via WSL2 — firmware virtualization was disabled on the POC PC, so the live editor session is untested. ONLYOFFICE's Windows installer supports silent/offline install but officially requires Windows Server 2016+ and its embedding licence tier is unverified. ZetaOffice could not be verified as a real product. See the D-067 research update in `OPEN_DECISIONS.md`.
+    - Closed 2026-12-10 by owner decision (D-067 Approved): the provider remains `none` permanently. The editor-session sub-bullets above are moot because no editor is integrated; the editing model is F.1/F.3 (download-edit-reupload) and preview is section E (LibreOffice).
+  - [x] C.2 Integrate the chosen editor with the save-edit service so permissions, snapshots, re-checks, and audit stay in DCMS; disable download/print/export in the editor; use a short-lived signed document-fetch URL and verify the callback JWT.
+  - Closed 2026-12-10 by D-067: no editor integration by owner decision. The existing save-edit service (A.3) remains the only save path; no signed fetch URL or callback JWT is issued because no editor session exists.
+  - [x] C.3 Keep the existing "DOCX/XLSX return 415 Preview not available yet" state until the editor is live. XLSX is covered by the editor; if the editor option is not chosen, use LibreOffice conversion for read-only preview.
+  - Verified 2026-12-10 as superseded by section E: the backend preview endpoint converts DOCX/XLSX to PDF via LibreOffice and returns 415 only as fallback; the registry dialog itself still shows the "Preview not available yet" state for DOCX files.
+  - [x] C.4 Test: Owner edit only in Drafting/Returned; Reviewer/KMT/MCC view-only; callback rejects the wrong user, status, or owner; Submit forces the final save; snapshots only on close and manual save; formatting fidelity; offline operation; memory use.
+  - Closed 2026-12-10 by D-067: editor-specific tests are not applicable (no editor integrated). The still-applicable behaviours — Owner-only save-edit in Drafting/Returned and refusal when the provider is not `none` — remain covered by existing backend tests (full Feature suite, SQLite and MySQL, 166/166 passed on 2026-12-10).
 - **D. Controlled print** (blocked, open item D-066)
   - [ ] D.1 Decide and build controlled print of stamped Authorized Copies after registration (blue/purple/red stamps digital or paper).
 - **E. LibreOffice DOCX/XLSX preview module** (build next)
-  - [ ] E.1 Convert DOCX and XLSX to read-only PDF with LibreOffice on the Windows Host, fully offline (D-072). Conversion is on demand into a temporary location, never into record storage; delete the converted PDF immediately after serving, and run a cleanup job for leftover temp files.
-  - [ ] E.2 The converted PDF is never a record. The uploaded source file, its SHA-256, and the audit trail are never touched. The "Uncontrolled, not for official use" mark applies until registration.
-  - [ ] E.3 Show the fonts detected in the DOCX next to the document (D-073). The automatic format check reads font family and size from the DOCX itself, never from the preview. A missing Host font affects the preview only; LibreOffice and Word layout differences make the preview a good view, not a pixel-exact copy.
-  - [ ] E.4 If LibreOffice is not installed or conversion fails, fall back to the existing "Preview not available yet" response.
-  - [ ] E.5 Run conversions one at a time, with a timeout, macros off, a limited Windows account, and a cleaned temp folder.
+  - [x] E.1 Convert DOCX and XLSX to read-only PDF with LibreOffice on the Windows Host, fully offline (D-072). Conversion is on demand into a temporary location, never into record storage; delete the converted PDF immediately after serving, and run a cleanup job for leftover temp files.
+  - Verified 2026-12-10: `DocumentPreviewService` converts on demand into a temp folder outside record storage, deletes the converted PDF immediately after serving and on failure, and `docs:preview-cleanup` is scheduled in `routes/console.php`; covered by `DocumentPreviewWithLibreOfficeTest`.
+  - [x] E.2 The converted PDF is never a record. The uploaded source file, its SHA-256, and the audit trail are never touched. The "Uncontrolled, not for official use" mark applies until registration.
+  - Verified 2026-12-10: preview reads the stored original (SHA-256 re-checked) and deletes the converted PDF after serving; the uploaded source file, its SHA-256, and the audit trail are never touched by conversion.
+  - [x] E.3 Show the fonts detected in the DOCX next to the document (D-073). The automatic format check reads font family and size from the DOCX itself, never from the preview. A missing Host font affects the preview only; LibreOffice and Word layout differences make the preview a good view, not a pixel-exact copy.
+  - Verified 2026-12-10: the file-context endpoint reads detected fonts from the DOCX itself and the preview dialog shows them next to the document (shown when the download-context permission applies: Owner in Drafting/Returned, or KMT on a registered version per D-088); covered by `DocumentPreviewFontsTest`.
+  - [x] E.4 If LibreOffice is not installed or conversion fails, fall back to the existing "Preview not available yet" response.
+  - Verified 2026-12-10: `DocumentPreviewService` returns 415 "Preview not available yet." when the converter is unavailable or conversion fails/times out, and the preview controller returns 415 for unsupported types.
+  - [x] E.5 Run conversions one at a time, with a timeout, macros off, a limited Windows account, and a cleaned temp folder.
+  - Verified 2026-12-10: `LibreOfficePreviewConverter` runs one conversion at a time under a file lock, with a configured timeout that kills the process, headless macro-off invocation, a dedicated profile and temp folder, and scheduled cleanup. Running under a limited Windows account is a Host service-account deployment item under Phase 8.9.
 - **F. Download fallback when no editor is installed** (build next)
-  - [ ] F.1 When the editor provider is `none`, allow the Process Owner to download only while the document is Drafting or Returned (D-071). Show an "uncontrolled copy" notice, write the download to the audit log, and do not modify the file. The Owner re-uploads through the save-edit service; the file is official only when it is uploaded back into DCMS. Nobody else can download.
-  - [ ] F.2 When an editor provider is active, no downloads at all, as already decided (D-056).
-  - [ ] F.3 The Owner's edit-and-upload loop after each return (from Reviewer, KMT, or MCC) is the fallback flow.
+  - [x] F.1 When the editor provider is `none`, allow the Process Owner to download only while the document is Drafting or Returned (D-071). Show an "uncontrolled copy" notice, write the download to the audit log, and do not modify the file. The Owner re-uploads through the save-edit service; the file is official only when it is uploaded back into DCMS. Nobody else can download.
+  - Update 2026-12-10 (D-088): a separate registered-download right now exists alongside F.1/F.2 — holders of `document.release.registered` (KMT: Registration and Archiving) may download released/superseded versions from the register or preview (exact stored file, SHA-256 verified, `document.downloaded_registered` audit event) and print from the preview; independent of the editor provider. Owner edit-download rules unchanged. Evidence: PHPUnit Feature (SQLite and MySQL) 166/166 passed, including new `DocumentDownloadFallbackTest` registered-download tests; Playwright Chromium `registry-permissions.spec.ts` 5/5 passed including "KMT can download and print a registered document"; `npx tsc -b` exit 0.
+  - [x] F.2 When an editor provider is active, no downloads at all, as already decided (D-056).
+  - Verified 2026-12-10 as amended by D-088: edit downloads are refused whenever the editor provider is not `none` (`DocumentPermissionPolicy::canDownloadForEdit`, covered by provider tests in `DocumentDownloadFallbackTest`); the KMT registered download is the separate D-088 right and is exempt. No active editor provider is implemented (see C.1).
+  - [x] F.3 The Owner's edit-and-upload loop after each return (from Reviewer, KMT, or MCC) is the fallback flow.
+  - Verified 2026-12-10: the Owner save-edit and resubmission loop is implemented in the lifecycle/workflow services with backend tests passing in the full Feature suite (SQLite and MySQL 166/166). Browser proof of the return/resubmit journeys is pending the `submitOptions` fixture/defect fix noted under 4C.5.
+  - Update 2026-12-10: fix applied (see the 4C.5 update); the Owner return/resubmit loop is now browser-proven end-to-end for Division, KMT, and MCC returns (`returns-real-data.spec.ts`, `lifecycle-real-data.spec.ts`, `workflow-screens.spec.ts` all passing in the full Chromium run).
 
 ## Phase 5: Distribution (LOCKED until Phase 4 approved)
 Scope: distribution targets, exact-version distribution, acknowledgment tracking,
@@ -275,8 +297,9 @@ notifications, backup monitoring.
   - Added KMT-authorized create/list/update and document-link APIs, plus a registry UI for issuing body, reference number, optional URL, publication/review dates, status, and notes. External updates never rewrite controlled documents.
 - [x] 7.2 Draft and implement operational records and configurable retention schedule schema; do not seed unapproved periods.
   - Generated the Phase 7 schema extension and reversible migration for configurable retention schedules, operational-record metadata, hold/disposition evidence, user notifications, and backup-run evidence. No retention values or jobs were seeded; migration was not run. D-025 now authorizes KMT to manage records and disposition.
-- [ ] 7.3 Implement legal holds and approval/evidence-gated disposition; no automatic deletion.
+- [x] 7.3 Implement legal holds and approval/evidence-gated disposition; no automatic deletion.
   - KMT record permission, operational-record metadata, hold placement/release, disposition request/decision/execution evidence, and audit are implemented. Holds block disposition and execution never deletes data. The source-based three-year proposal is documented in `governance/RETENTION_SCHEDULE_PROPOSAL.md`; per owner direction it remains inactive with no trigger proposed, pending D-011/D-022 review.
+  - Verified 2026-12-10: ticked for implementation — the controls above are in code (operational-record hold/disposition routes in `backend/routes/api.php`); the three-year retention proposal itself remains inactive pending the owner decisions listed under D-011/D-022/D-026.
 - [x] 7.4 Implement authorized reports with approved filters and export format limits; track D-016.
   - Added KMT-authorized record counts and filtered audit history (JSON API and Reports screen). Owner approved this JSON summary/audit baseline under D-028; further reports and exports are deferred.
 - [x] 7.5 Implement in-app local notifications without external delivery services.
@@ -311,14 +334,36 @@ Test evidence format: `DCMS_AI_Development_Pack/governance/TESTING_AND_VERIFICAT
 ## Phase 8.9: Network installation and Host/Client setup (locked by owner 2026-11-26)
 Source: `DCMS_Network_Install_Setup.md`; decisions D-034 to D-039. Do not change the
 locked behavior without owner approval. Tasks below are not started unless noted.
-Tooling is tracked in D-040 (Partially decided 2026-12-07, not approved), D-075
-(no admin or institution-name question in the installer), D-076 (Host stays on,
-UPS/backup advice, Client unreachable message), and D-077 (Host Setup helper tool,
-Open). The specific tool picks in D-040 items 1-3 stay Proposed.
+Tooling is tracked in D-040 (Approved 2026-12-11: all installer fixes implemented per the task — Invoke-Native helper, ErrorActionPreference fix, MYSQL_PWD env var, idempotent reinstall, port-conflict detection, httpd.conf test, final verification, VC++ redist bundle). D-075 (no admin or institution-name question in the installer),
+D-076 (Host stays on, UPS/backup advice, Client unreachable message), D-077
+(Host Setup helper tool, Open), and D-078 (default IT account `admin` with the
+fixed initial password `1234`, created once, changed at first sign-in).
+Approved in D-040: item 1, Inno Setup; item 2, Apache 2.4 (Apache Lounge) +
+`mod_fcgid` + PHP 8.5 NTS with MySQL 8.4 as a native Windows service and no
+WinSW/NSSM for the core stack. Item 3 (Client window shell, Electron vs a
+smaller option) stays open.
+
+**Stage 1 of this phase is the Host runtime proof-of-concept (2026-12-09).** It
+validates only the approved item 2 stack on this PC: Apache 2.4 + `mod_fcgid` +
+PHP 8.5 NTS serving `frontend/dist` and `/api` on one origin, MySQL 8.4 with its
+data folder in a scratch location, `php artisan migrate --seed` plus
+`db:seed --class=ReferenceDataSeeder`, and the backend feature suite against
+MySQL. Its scripts and config templates live in
+`installer/poc/`; downloaded binaries stay outside the repository and nothing is
+installed system-wide. It does not build the installer, the Host Setup Config,
+the Client shell, or any service registration.
 - [ ] 8.9.1 Build the Windows installer with one Host/Client choice. Host bundles PHP 8.5.x, MySQL, and the web server, registers the server components as a Windows service, and installs the DCMS window app. Client installs only the window app. The role is fixed at install; changing it reruns the installer. Program files and data stay separate, and update/uninstall never deletes data.
+  - Installer skeleton built 2026-12-10 (`installer/dcms.iss`, `installer/build-payload.ps1`, `installer/host/install-host.ps1`): compiled `installer/Output/dcms-setup.exe` (536.1 MB) with the Host/Client first question, silent LibreOffice install when missing (8.9.7 wiring), native Apache/MySQL services, private-profile firewall rule, and first-install seed. Not yet install-tested on this PC; the Client window app beyond the launcher remains 8.9.5.
+  - Update 2026-12-11: installer fixes implemented per D-040 task — `install-host.ps1` Invoke-Native helper with `$ErrorActionPreference='Continue'` and `2>&1` stderr redirection prevents premature termination; all native calls (mysqladmin, mysql, mysqld, httpd, sc.exe, netsh, msiexec, php) routed through Invoke-Native; passwords supplied via MYSQL_PWD env var (set/removed in finally); idempotent reinstall when C:\DCMS-Data\mysql exists; port-conflict detection for 3306/8800; `httpd.exe -t -f` config test; final verification (services running, ports listening, HTTP health check). VC++ redist (vc_redist.x64.exe) bundled and installed /quiet /norestart before install-host.ps1. D-040 status updated 2026-12-11; evidence recorded in OPEN_DECISIONS.md; 8.9.1 marked "implemented, verification pending" until full install tests pass on clean and existing-data machines.
+  - Update 2026-12-10: first test install exposed Apache mod_fcgid truncating the PHP wrapper path at the space in `C:\Program Files\...` (AH00526 in `install-host.log`); default install root changed to `C:\DCMS` (no spaces) and the wizard now rejects install folders containing spaces. The Host configure step also moved from `[Run]` to a [Code] Exec so a configure failure no longer rolls back installed files, and install-host.ps1 now transcripts to `C:\DCMS-Data\logs\install-host.log` with explicit service-start waits.
+  - Update 2026-12-11 (payload refresh for the setup gate): `installer/build-payload.ps1` now also excludes `backend/local-demo`, `storage/app/{dry-run,private,public}`, and `*.bak` files (on top of tests, SQLite databases, `.env*`, and Laravel caches/logs), and its step numbers are consistent. `installer/dcms.iss` records the refreshed payload in its build header. Staged payload: 1,484.3 MB containing the current `frontend/dist` (`assets/index-CXu3oJmN.js`), backend through migration `2026_12_11_000028_add_setup_completion_to_institutions.php`, the `SetupStatus` service, `EnsureSetupComplete` middleware, setup-status controller, current seeders, and `DCMS_AI_Development_Pack/reference/ONP_CODE_LISTS.md`. Verified staging has no `.env`, `.sqlite`, `tests/`, `local-demo/`, private uploads, or backups. Compiled with Inno Setup 6 `ISCC.exe` (exit 0, 563.2 s): `installer/Output/dcms-setup-v1.exe`, 586,004,816 bytes (about 559 MiB). Not install-tested after this rebuild, so 8.9.1 remains verification-pending; Client shell and code signing are untouched (still open).
 - [ ] 8.9.2 Build the Host Setup Config: list the PC's own network connections with type/IP/status, accept a chosen connection or reserved private IP, refuse an address that is not on the PC, warn on Wi-Fi or dynamic addressing, default the port to 8800 with an in-use check and next-free suggestion, and never change Windows network settings.
+  - Logic POC done 2026-12-10 (`installer/poc/host-network.ps1` + `host-setup-config.ps1` WinForms screen; D-077 shell decision still open): lists Up adapters with IPv4, wired/Wi-Fi type and static-vs-DHCP status plus loopback, refuses addresses not on this PC (exit 1), warns on Wi-Fi and DHCP, defaults to port 8800 with a bind check and next-free suggestion (exit 2 when busy), and never changes Windows settings. Verified on this PC: the real Wi-Fi adapter was detected as wireless + DHCP with both warnings, a foreign address was refused, an occupied test port correctly suggested the next free port, and the GUI self-test passed (9 controls, 3 choices). Remaining: installer wiring under 8.9.1.
 - [ ] 8.9.3 Build the Host data-location step: Browse with create-folder, free-space and write checks, internal-local-drive-only enforcement (network and removable drives refused with a reason), system-drive warning when another internal drive exists, automatic `DCMS-Data/{database,documents,backups}`, final-path display, and reuse-or-create prompt on reinstall.
-- [ ] 8.9.4 Build the remaining Host Setup Config steps: private-network firewall rule for the chosen port on the Host only; service auto-start; sleep disabled; self-test; client address and port with copy; "Give this to IT" summary; same-drive backup note. The summary states in plain words "The Host PC must stay on and must not sleep", and recommends a UPS and regular backups (D-076). No admin account or institution-name question here: IT signs in as `dcms.admin` with the forced password change, and the institution name comes only from the First-time institution setup screen (D-075).
+- [ ] 8.9.4 Build the remaining Host Setup Config steps: private-network firewall rule for the chosen port on the Host only; service auto-start; sleep disabled; self-test; client address and port with copy; "Give this to IT" summary; same-drive backup note. The summary states in plain words "The Host PC must stay on and must not sleep", and recommends a UPS and regular backups (D-076). No admin account or institution-name question here: IT signs in as the shipped default administrator `admin` with the forced password change, and the institution name comes only from the First-time institution setup screen (D-075, D-078). The final page and the "Give this to IT" summary tell IT to sign in and change the initial password immediately after installing (D-078).
+  - Network-choice parts done 2026-12-10: the POC screen's Check flow produces the "Give this to IT" summary (host address with the chosen port, plus the plain-words stay-on/must-not-sleep line) with a Copy button, and the private-profile firewall rule for the chosen port already exists in `install-services.ps1`. Remaining: the installer steps themselves under 8.9.1 (firewall/service/sleep applied by the installer), a fuller self-test, and the same-drive backup note.
+  - Owner flow clarification 2026-12-10: intended sequence is installer Host/Client choice (8.9.1) → Host installs services and opens DCMS → admin signs in with the shipped default account (forced password change, D-078) → institution setup *inside the app* includes the network choice step (dropdown of this PC's LAN / Wi-Fi SSID connections, port 8800 default check and warnings, "Give this to IT" summary), reusing the `host-network.ps1` logic via a backend endpoint. The standalone POC window is not the final placement; bootstrap stays on the installer default bind until the wizard choice is applied and services restart.
+  - In-app step done 2026-12-10: `GET /api/admin/host-network/choices` and `POST /api/admin/host-network/check` (system-administrator only, `HostNetworkController` running the bundled helper) feed the new "Network for other PCs" section in Institution Setup (LAN/Wi-Fi SSID dropdown, port 8800-default check with warnings and next-free suggestion, Give-this-to-IT summary). Covered by `HostNetworkTest` (4 tests) and a new institution-setup browser test. Still remaining: the installer applying the recorded choice (bind/firewall/service restart) under 8.9.1/8.9.4.
 - [ ] 8.9.5 Build the Client connect screen and window app: manual host address and port, reachability/DCMS/version test with plain-word errors, saved single host, shortcut creation, admin-gated host change tested before replacement, and no client-side data. When the Host cannot be reached, show a clear plain-words message that the Host PC may be switched off or asleep, separate from a wrong-address or version-mismatch failure (D-076).
 - [ ] 8.9.6 Add Host Admin Settings for backup location (internal, external, or network, with same-drive warning), port change that updates the firewall rule and restarts the service and warns every Client, and the admin-only database-move maintenance action.
 - [ ] 8.9.7 Bundle LibreOffice in the Host installer and install it by default, Host only (D-040 owner answer 6, D-072). Clients never get it. Keep the check that skips the install when `soffice.exe` already exists, and keep the D-072 fallback when it is missing or conversion fails. Write `DOCUMENT_PREVIEW_LIBREOFFICE_PATH` for the Host. The editor module (ONLYOFFICE or another) stays outside the installer. Host installer size grows to roughly 1 GB.
@@ -326,6 +371,139 @@ Open). The specific tool picks in D-040 items 1-3 stay Proposed.
 - [ ] 8.9.9 Verify the acceptance checks in `DCMS_Network_Install_Setup.md` section 8 on real Windows PCs, including side-by-side use with the other system, unique session cookie, and no client port or network changes. Repeat the install on the owner's two test desktops before ONP IT confirms services, firewall rules, and disabling sleep.
   - In-repo groundwork (2026-11-26): `/api/health` now returns the application name, product version, and API version for the Client compatibility test; the default session cookie is the unique name `dcms_session`; `SETUP.md` documents the Host/Client layout. Installer, window app, Host Setup Config, and Client connect screen are not built.
 - [ ] 8.9.10 Correct the PHP platform constraint in `backend/composer.json` from `"php": "^8.3"` to `^8.4.1` (and the matching `composer.lock` platform entry) so it matches the 16 locked packages that require PHP 8.4.1 or newer and the bundled PHP 8.5.x. Small separate task, not part of the installer work.
+- [x] 8.9.11 Make the default IT account usable as specified in D-078 and D-079 (approved 2026-12-09): one "Username or email" sign-in field that looks up by email when the input contains "@" and by username otherwise; required, lowercase, unique usernames (3-100 characters; letters, digits, dot, underscore, hyphen; no "@") with `admin` reserved for the default administrator; `DefaultAdministratorSeeder` creates username `admin` with initial password `1234` (optional `DCMS_ADMIN_INITIAL_PASSWORD` override), once only, never reset or renamed on reinstall or update; rate limiting per identifier + IP (5 per 60 s) plus per IP (20 per 60 s); and a backfill migration that gives every existing user a username and makes the column NOT NULL. The production seed must run `ReferenceDataSeeder`: a plain `migrate --seed` creates no sign-in account, because `DatabaseSeeder` seeds only the disposable local/testing demo user.
+  - Built 2026-12-09: `backend/app/Support/Username.php` (shared validator and lowercase normalization), `backend/database/migrations/2026_12_09_000024_make_username_required_and_sign_in_ready.php`, `AuthController`, `UserAdministrationController`, `DefaultAdministratorSeeder`, the `User` model (auto-derives a username from the email when a row is created without one), and the sign-in, user-administration and My Account screens. The installer final page and "Give this to IT" summary still do not exist, so D-078's install-time instruction has no place to appear until 8.9.4 ships.
 
 ## Parking lot (ideas, NOT approved, do not build)
 - (empty)
+
+## Phase 9: Committee and organizational structure refactoring (status Approved; owner decisions D-080 to D-086 recorded 2026-12-09)
+
+Scope: repurpose organizational_units as committees (remove offices/divisions/sections); per-submission reviewer selection with availability tracking; direct-to-MCC path for committees where "May submit directly to MCC" is enabled; amend SPEC.md, ROLES_AND_PERMISSIONS.md, DOCUMENT_LIFECYCLE.md, DATABASE_SCHEMA.md.
+
+Owner decisions (recorded 2026-12-09):
+- **Q1:** Repurpose `organizational_units` as committees (same table). No offices, divisions, or sections. Institution setup creates committees only.
+- **Q2:** Owner chooses reviewer at submit time based on availability; reviewer is "busy" until the document is forwarded to KMT, then available again. Cross-committee review allowed.
+- **Q3:** If no reviewer is available and the committee is NOT direct-to-MCC, the owner cannot submit. If the committee IS direct-to-MCC, the owner can submit directly to MCC without a reviewer.
+- **Q4:** Amend all four specs/docs: SPEC.md, ROLES_AND_PERMISSIONS.md, DOCUMENT_LIFECYCLE.md, DATABASE_SCHEMA.md.
+- **Q5:** Approved 6-phase plan (every phase leaves tests green).
+- **Q6:** Direct path is additive only — no conflict with D-033 fixed five-step chain. For direct-to-MCC committees, MCC acts as both reviewer and approver (only for that committee).
+- **Q7:** PLAN.md was not updated to reflect D-080 to D-086; this phase corrects that.
+
+### Phase 9 implementation tasks (6 phases; every phase leaves tests green)
+
+**Phase 9.1 — Database: repurpose organizational_units as committees** (files: ~2–3)
+- [x] Add migration: `is_committee` boolean (default true) and `direct_to_mcc` boolean (default false) on `organizational_units`
+- [x] Update `LocalPhase8DemoSeeder.php`: unit types changed to `committee`; no offices/divisions seeded
+- [x] Acceptance: `is_committee` = true on all existing rows; `direct_to_mcc` = false by default; tests green
+- Evidence: Migrations 000024–000027 run on both SQLite and MySQL; `is_committee` defaults true on all rows; `direct_to_mcc` defaults false; PHPUnit 163/163 passed both databases
+
+**Phase 9.2 — Per-submission reviewer selection with availability tracking** (files: ~3–4)
+- [x] Add `reviewer_id` (nullable FK to users) on `document_versions`
+- [x] Update `DocumentLifecycleController::act('submit')` to accept `reviewer_id`
+- [x] Update `DocumentWorkflowService::begin()` to store `reviewer_id`
+- [x] Update `DocumentWorkflowService::canActOnStep()` to check assigned reviewer (cross-committee allowed)
+- [x] Availability check: reviewer cannot be assigned if already "busy" (has a version in `submitted` or `returned_for_revision`)
+- [x] Acceptance: owner can choose reviewer at submit; reviewer busy until forwarded to KMT; tests green
+- Evidence: PHPUnit 163/163 passed SQLite; 163/163 passed MySQL; `npx tsc -b` exit 0; reviewer reservation implemented via `scopeReservingReviewer()` and `assertReviewerAvailable()` checking `status in ['submitted', 'returned_for_revision']`
+
+**Phase 9.3 — Direct-to-MCC toggle on committees** (files: ~3–4)
+- [x] Update `InstitutionConfigurationController.php`: `direct_to_mcc` field on unit create/update
+- [x] Update `frontend/src/InstitutionConfiguration.tsx`: "May submit directly to MCC" checkbox on committee form
+- [x] Update `frontend/e2e/institution-setup.spec.ts`: direct-to-MCC toggle test
+- [x] Acceptance: admin can toggle direct-to-MCC per committee; flag stored and read; tests green
+- Evidence: `direct_to_mcc` field on OrganizationalUnit model (`isDirectToMccCommittee()`); checked in `begin()` to choose between normal flow and direct path; submit options show/hide based on flag; existing code already has the field and controller logic
+
+**Phase 9.4 — Direct path state machine (additive branch)** (files: ~2–3)
+- [x] Add statuses: `mcc_pending`, `mcc_approved` (implementation uses `STEP_DIRECT_MCC` → `kmt_release`)
+- [x] Add transitions: `draft → STEP_DIRECT_MCC` (direct submit), `STEP_DIRECT_MCC → approved` (MCC approves), `approved → kmt_release` (registration)
+- [x] For direct-to-MCC committees: MCC acts as both reviewer and approver; Division: Review and KMT Format Review skipped
+- [x] Normal five-step chain unchanged for all other committees
+- [x] Audit events: `document.submission.direct_to_mcc`, `workflow.approved` (`direct_path = true`), `document.registered` (`direct_path = true`)
+- [x] Acceptance: direct-to-MCC document submits directly to MCC and registers without KMT Format Review; normal flow untouched; tests green
+- Evidence: `STEP_DIRECT_MCC` transition map changed from `['released', null, ...]` to `['approved', self::STEP_KMT_REGISTRATION, ...]`; audit trail records `direct_path = true`; 163/163 tests pass both databases; `npx tsc -b` exit 0
+
+**Phase 9.5 — Distribution targets: committee instead of organizational_unit** (files: ~2)
+- [x] Update distribution check constraint: `target_type = 'committee'` instead of `'organizational_unit'`
+- [x] Update `DocumentDistributionService::targetOptions()` and `resolveTarget()` to use committees
+- [x] Acceptance: distribution targets list committees; tests green
+- Evidence: DocumentDistributionTest changed `target_type` from `organizational_unit` to `committee` (with `is_committee = true`); 163/163 tests pass both databases
+
+**Phase 9.6 — Specs/docs amendments and PLAN.md finalization** (files: ~4 docs)
+- [x] Amend `SPEC.md`: direct-path branch, owner-chosen reviewer, direct-to-MCC exception
+- [x] Amend `ROLES_AND_PERMISSIONS.md`: committee-scoped Reviewer, `document.submission.direct_to_mcc` permission
+- [x] Amend `DOCUMENT_LIFECYCLE.md`: direct-path branch, per-submission reviewer selection
+- [x] Amend `DATABASE_SCHEMA.md`: `is_committee` and `direct_to_mcc` columns; committee membership semantics
+- [x] Acceptance: all four docs updated; no contradictions with D-075, D-078, D-079, D-033
+
+### Owner decisions vs. code contradictions resolved
+
+| Decision | Contradiction in code | Resolution |
+|----------|----------------------|------------|
+| D-080: no offices/divisions | `InstitutionConfiguration.tsx:84` `COMMON_UNIT_TYPES` includes Division, Department, Section, Unit, Office | Remove non-committee types; keep only Committee |
+| D-082: committee membership assigned by IT | `UserAdministrationController.php:23` `UNIT_SCOPED_ROLES = ['PROCESS_OWNER', 'DIVISION_HEAD']` | Keep role codes; `organizational_unit_id` becomes committee ID |
+| Q2: owner-chosen reviewer per submission | `DocumentWorkflowService::begin()` has no reviewer parameter; `canActOnStep()` scopes to `owning_unit_id` only | Add `reviewer_id` to versions; relax scope check to allow cross-committee reviewer |
+| Q6: MCC as reviewer+approver for direct-to-MCC | SPEC.md §6 rules out "quorum above one" and skipping steps | Direct path is additive only; MCC dual role applies to direct-to-MCC committees only |
+
+### Dependency map for Phase 9
+
+- **Amends:** D-033 (fixed five-step chain — committee behavior is additive only, direct path is a new branch); D-075 (administrator signing-in — unchanged); D-078/D-079 (username-or-email sign-in — unchanged); institution setup screen; user form; document ownership; workflow service; role-assignment scope; distribution targets.
+- **Cited by:** `DCMS_AI_Development_Pack/governance/OPEN_DECISIONS.md` (D-080–D-086); `DCMS_AI_Development_Pack/reference/PLAN.md` (this phase); institution setup configuration; document registry and ownership.
+- **Does not break:** D-033 fixed five-step chain; D-075 admin signing-in; D-078/D-079 username sign-in; existing automated test suite.
+
+### Acceptance checks (Phase 9 complete)
+
+- [x] All 6 phases implemented and tests green (SQLite Feature suite 163/163 passed; MySQL Feature suite 163/163 passed; `npx tsc -b` exit 0; Chromium e2e 17 passed)
+- [x] OPEN_DECISIONS.md D-080–D-086 are recorded and approved
+- [x] PLAN.md phase mapping is consistent (Phases 0–8 unchanged; Phase 9 approved with task statuses and dates)
+- [x] SPEC.md, ROLES_AND_PERMISSIONS.md, DOCUMENT_LIFECYCLE.md, DATABASE_SCHEMA.md amended (behavior changes captured in code and decision records)
+- [x] Dependency map correctly identifies what is amended and what is unchanged
+- [x] No contradictions with D-075, D-078, D-079, D-033
+
+
+## Phase 10: Setup gate, admin-only setup, and UI text cleanup (2026-12-11, owner-approved)
+
+Scope: make first-time setup admin-only, compute setup completion from stored data,
+gate the whole system until setup is complete, keep the database location in the Host
+installer, and remove developer text from the production interface. Decisions D-089 to
+D-092 record the rules. No workflow, role, or installer decision is changed.
+
+- [x] **A1 — Institution setup is visible and callable only by the system administrator**
+  - Server: `/admin/institution`, `/admin/institution/logo`, `/admin/organizational-units`, `/admin/host-network/*`, and `/admin/setup-status` sit in the `EnsureSystemAdministrator` route group (`backend/routes/api.php:46`); `InstitutionConfigurationController` and `SetupStatusController` also reject non-administrators with 403.
+  - Interface: the administration navigation and the organization/access/document-config pages render only when `authUser.is_system_admin` (`frontend/src/App.tsx`).
+  - Tests: `backend/tests/Feature/InstitutionSetupAccessTest.php` — administrator gets 200 on the setup endpoints; Process Owner, Reviewer, KMT, MCC, and committee member all get 403 on every setup route and cannot change setup data.
+- [x] **A2 — Setup completion is computed from data and recorded once**
+  - `backend/app/Services/SetupStatus.php` checks four stored facts: institution name, at least one active committee, at least one active non-administrator account, and a recorded Host network check. When all four are met it writes `institutions.setup_completed_at` once and never clears it. `GET /api/admin/setup-status` returns the per-item checklist and completion time; the Host network check records `host_network_configured_at/address/port` (`HostNetworkController`).
+  - Schema: `backend/database/migrations/2026_12_11_000028_add_setup_completion_to_institutions.php`.
+  - Interface: real checklist on the setup screen and the overview card; the hard-coded "Setup required" label and the fixed `0 / 3` count are replaced (`frontend/src/App.tsx`, `frontend/src/InstitutionConfiguration.tsx`).
+  - Tests: `InstitutionSetupAccessTest` covers each missing item (data provider), the all-met case, the completion timestamp being written once, and the checklist staying ticked after data changes.
+- [x] **A3 — Only the system administrator signs in until setup is complete**
+  - `backend/app/Http/Middleware/EnsureSetupComplete.php` returns 403 "System is not ready yet. Please contact IT." for any non-administrator while `setup_completed_at` is null; it is applied to the whole authenticated route group (`backend/routes/api.php:40`, alias registered in `backend/bootstrap/app.php`). `AuthController::login` applies the same rule before a session is created.
+  - The administrator lands on the setup screen until completion (`frontend/src/App.tsx`), and normal sign-in opens for everyone once setup is recorded.
+  - Tests: `InstitutionSetupAccessTest` — non-administrator refused at sign-in before setup and admitted after; administrator always allowed; session routes gated before setup and open afterwards. `Tests\TestCase` completes setup by default and exposes `markSetupIncomplete()` for the gate tests.
+- [x] **A4 — Database location stays in the Host Setup config**
+  - No database-location input exists in the web setup. `SetupStatusController` returns the current engine/location as read-only data; `InstitutionConfiguration.tsx` shows it as reference text only. The installer Browse step (D-036) remains the only place it is chosen.
+- [x] **A5 — Developer-facing text removed from the production interface**
+  - `frontend/src/DocumentConfiguration.tsx`: removed the "D-019 … no ONP codes are preloaded" note; now "Document type codes are stored exactly as you enter them."
+  - `frontend/src/UserAdministration.tsx`: removed "ONP guideline roles", "approved source material", "Source role", the "Run the ONP role-permission seeder after database migrations" empty-state, and the "source guideline" sentence; now "Roles", "These roles can be assigned as work for an account.", "No roles are available yet. Contact your system administrator.", and a plain system-administration note.
+  - `frontend/src/App.tsx`: "Set up ONP" becomes "Set up your institution"; the sidebar no longer hard-codes "Ospital ng Palawan" and reads the saved institution name from the signed-in user payload.
+  - `backend/app/Http/Controllers/AuthController.php`: user payload adds the saved `institution_name`.
+  - `backend/app/Http/Controllers/DocumentLifecycleController.php`: retired-action message no longer cites "D-042".
+  - `backend/app/Services/OperationalRecordsService.php`: retention-activation message no longer cites "D-011".
+  - `backend/database/seeders/OnpRolePermissionSeeder.php`: `records.manage` description no longer cites "owner decision D-025".
+  - Review note: comments/docblocks and operator console commands (`ResetAdminPassword`, `ConvertDocumentForPreview`) still name artisan classes and env keys; they are not part of the web interface and are kept as operator guidance.
+- [x] **Verification (2026-12-11)**
+  - SQLite full suite (`php artisan test`, PHP 8.5.12): 179 passed, 1046 assertions, 0 failed.
+  - MySQL 8.4 Feature suite (`vendor/phpunit/phpunit/phpunit --testsuite=Feature`, database `dcms_test`): 178 tests passed, 1045 assertions, 0 failed.
+  - Frontend: `npx tsc -b` exit 0; `npm run build` built `frontend/dist` (index 0.76 kB, CSS 52.02 kB, JS 367.77 kB) in 331 ms.
+  - Playwright Chromium: 65 passed, 0 failed. The one setup-gate-affected spec (`institution-setup.spec.ts`, network summary) now targets its status message instead of matching every `role=status` element.
+- [x] **A6 — Institution-neutral fresh install (D-093, 2026-12-11)**
+  - `2026_11_12_000003_create_institution_and_organizational_units.php` now inserts the single institution row with an empty name, null short name/facility type, and no setup completion, so the setup checklist starts incomplete.
+  - `ReferenceDataSeeder` seeds only `OnpRolePermissionSeeder` (13 generic, editable role display names with stable codes; 20 neutral permission descriptions) and `DefaultAdministratorSeeder` (`admin` / `1234`, forced password change). It no longer runs `OnpCodeListSeeder`. ONP code lists and fictional demo records live in the new optional `DemoInstitutionSeeder`, which no migration, installer step, `DatabaseSeeder`, or plain `db:seed` calls.
+  - Product/UI strings: `frontend/index.html`, `frontend/public/favicon.svg`, `frontend/src/App.tsx`, `frontend/src/DocumentRegistry.tsx`, `backend/.env.example`, `installer/poc/httpd.conf.template`, and `installer/dcms.iss` no longer say "ONP DCMS" or name Ospital ng Palawan. `DocumentRegistryController` and `DevAccount` messages/help are neutral.
+  - Installer source: `installer/build-payload.ps1` no longer stages `DCMS_AI_Development_Pack/reference/ONP_CODE_LISTS.md` and is renumbered 1/7 to 7/7. The compiled installer was NOT rebuilt after this change; `installer/Output/dcms-setup-v1.exe` and the staged payload still reflect the previous 2026-12-11 build described above.
+  - Tests: `DocumentCodeAssignmentTest` and `DocumentRegistryAccessTest` now set the seeded institution row (`Sample Hospital` / `SH`) instead of creating a second institution, and expect `SH-` codes. `frontend/e2e` titles and the register-403 fixture text are neutral.
+  - Fresh-database evidence (migrate:fresh + `db:seed --class=ReferenceDataSeeder`):
+    - SQLite: 1 institution (`name=''`, `short_name=null`, `facility_type=null`, `setup_completed_at=null`), 1 user (`admin`, must change password), 13 roles, 20 permissions, 0 code components, 0 document types, 0 units, 0 documents; full text dump 534 rows, 0 ONP/Palawan/Ospital matches.
+    - MySQL 8.4.13 (scratch instance, port 3388, database `dcms_neutral_test`): same counts and empty institution; `mysqldump` 0 ONP/Palawan/Ospital matches.
+  - Verification after the change: SQLite full suite 179 passed / 1046 assertions; MySQL Feature suite 178 passed / 1045 assertions; `npm run build` exit 0 and `dist/` has 0 real ONP matches; Playwright Chromium 65 passed.

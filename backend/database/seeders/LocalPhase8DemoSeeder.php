@@ -38,7 +38,9 @@ class LocalPhase8DemoSeeder extends Seeder
             ? (int) $unit->id
             : DB::table('organizational_units')->insertGetId([
                 'name' => 'Sample Operations Unit',
-                'unit_type' => 'training_unit',
+                'unit_type' => 'committee',
+                'is_committee' => true,
+                'direct_to_mcc' => false,
                 'is_active' => true,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -48,7 +50,9 @@ class LocalPhase8DemoSeeder extends Seeder
         if (! $recordsUnit) {
             DB::table('organizational_units')->insert([
                 'name' => 'Sample Records Unit',
-                'unit_type' => 'training_unit',
+                'unit_type' => 'committee',
+                'is_committee' => true,
+                'direct_to_mcc' => false,
                 'is_active' => true,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -96,6 +100,7 @@ class LocalPhase8DemoSeeder extends Seeder
             'kmt@example.test' => ['Sample KMT', 'KMT', null],
             'kmt.release@example.test' => ['Sample KMT Release Officer', 'KMT', null],
             'division.head@example.test' => ['Sample Reviewer', 'DIVISION_HEAD', $unitId],
+            'reviewer.two@example.test' => ['Sample Second Reviewer', 'DIVISION_HEAD', $unitId],
             'mcc@example.test' => ['Sample MCC', 'MCC', null],
             'rmic@example.test' => ['Sample RMIC', 'RMIC', null],
         ];
@@ -124,5 +129,16 @@ class LocalPhase8DemoSeeder extends Seeder
         // The fixed five-step workflow needs no per-type template rows here: the
         // Process Owner proposes the effective date after approval, then KMT confirms
         // it and releases the version through the lifecycle service.
+
+        // A demo database is a finished installation: record the Host network and
+        // let SetupStatus stamp completion from the seeded data so browser tests
+        // and staff sign-in behave like a configured system.
+        DB::table('institutions')->where('id', 1)->update([
+            'host_network_configured_at' => now(),
+            'host_network_address' => '127.0.0.1',
+            'host_network_port' => 8800,
+            'updated_at' => now(),
+        ]);
+        app(\App\Services\SetupStatus::class)->report();
     }
 }

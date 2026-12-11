@@ -39,7 +39,7 @@ return new class extends Migration
             $table->foreignId('registered_document_id')->nullable()->constrained('documents')->restrictOnDelete();
             $table->foreignId('uploaded_by_user_id')->constrained('users')->restrictOnDelete();
             $table->timestamps();
-            $table->index(['document_migration_batch_id', 'verification_status']);
+            $table->index(['document_migration_batch_id', 'verification_status'], 'doc_migration_items_batch_verif_idx');
             $table->index(['sha256']);
         });
     }

@@ -53,7 +53,7 @@ test('registry table has a caption, scope, sticky header, stamps and a keyboard 
   await signIn(page)
   await page.getByRole('button', { name: 'Document registry' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Document registry' })).toBeVisible()
-  await expect(page).toHaveTitle('Document registry · ONP DCMS')
+  await expect(page).toHaveTitle('Document registry · DCMS')
 
   const table = page.getByRole('table', { name: /Document control register/ })
   await expect(table).toBeVisible()

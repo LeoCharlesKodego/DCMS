@@ -15,7 +15,7 @@ class DevAccount extends Command
         {--email=admin@dcms.local : Sign-in address for the local account}
         {--name=Local Test Administrator : Display name for the local account}
         {--with-notifications : Add one read and one unread sample notification}
-        {--role= : Optional ONP role code to assign, for a fuller local navigation}';
+        {--role= : Optional role code to assign, for a fuller local navigation}';
 
     protected $description = 'Create or refresh a disposable local sign-in account in the SQLite development database';
 
