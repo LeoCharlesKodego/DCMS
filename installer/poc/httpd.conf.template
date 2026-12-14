@@ -35,8 +35,19 @@ TypesConfig conf/mime.types
 </IfModule>
 
 # mod_fcgid supervises php-cgi.exe; PHP reads the proof-of-concept php.ini.
+# CRITICAL: Pass Windows environment variables that mod_fcgid would otherwise
+# not provide. Without these, php-cgi.exe exits silently (exit -2) when
+# SystemRoot/windir/TEMP/TMP are absent from its environment.
+# All FcgidInitialEnv values use placeholders rendered by install-host.ps1
+# via the path-token replacement mechanism (forward slashes, no hardcoded paths).
 <IfModule fcgid_module>
-    FcgidInitialEnv PHPRC "@@POC_HOME@@/conf/php.ini"
+    FcgidInitialEnv SystemRoot "@@SYSTEM_ROOT@@"
+    FcgidInitialEnv windir "@@WINDIR@@"
+    FcgidInitialEnv TEMP "@@TEMP_DIR@@"
+    FcgidInitialEnv TMP "@@TMP_DIR@@"
+    FcgidInitialEnv PHPRC "@@POC_HOME@@/conf"
+    FcgidInitialEnv PATH "@@POC_HOME@@/php;@@SYSTEM32@@;@@SYSTEM_ROOT@@"
+    FcgidInitialEnv COMSPEC "@@COMSPEC@@"
     FcgidInitialEnv PHP_FCGI_MAX_REQUESTS 2000
     FcgidMaxRequestsPerProcess 2000
     FcgidMaxProcesses 6

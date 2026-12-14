@@ -71,6 +71,11 @@ class InstitutionConfigurationController extends Controller
             'is_committee' => ['sometimes', 'boolean'],
             'direct_to_mcc' => ['sometimes', 'boolean'],
         ]);
+        // This endpoint is the Institution setup screen's "Add committee"
+        // action. Older frontend builds sent false because the form had no
+        // is_committee checkbox, which made the saved committee invisible to
+        // the setup checklist and committee-specific workflows.
+        $data['is_committee'] = true;
         $this->validateParent($data['parent_id'] ?? null);
         $unit = OrganizationalUnit::query()->create($data + ['is_active' => true]);
         $this->auditUnitChange($request, $unit, 'unit.created');

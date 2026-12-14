@@ -437,7 +437,7 @@ export default function InstitutionConfiguration({ onSetupStatusChange }: { onSe
         await authRequest('/admin/organizational-units', 'POST', {
           parent_id: value(form, 'parent_id') ? Number(value(form, 'parent_id')) : null,
           name: value(form, 'name'), unit_type: value(form, 'unit_type'),
-          is_committee: form.get('is_committee') === 'on',
+          is_committee: true,
           direct_to_mcc: form.get('direct_to_mcc') === 'on',
         })
       }, 'Committee added.')}>

@@ -1,4 +1,4 @@
-# ONP DCMS — Notes for the Project Team
+# DCMS — Notes for the Project Team
 
 This file is for the project team only. Testers use `USER_TEST_GUIDE.md`.
 Installers use `SETUP.md`.
@@ -135,8 +135,9 @@ are not tested at all. Do not present them as working features.
   `@example.test` demo accounts and the installer's admin exist. The 13
   `@role.test` accounts in `USER.md` are tied to the original database. The
   default demo unit is **Sample Operations Unit**; the demo code components are
-  TRN / OPS / PROC, so the assigned code is `ONP-TRN-OPS-PROC-001` unless that
-  sequence is taken.
+  TRN / OPS / PROC, so the assigned code is `DEMO-TRN-OPS-PROC-001` unless that
+  sequence is taken. (A deliberate ONP demonstration can load the ONP code lists
+  with `DemoInstitutionSeeder`; a fresh install loads neither.)
 - **KMT verify/release separation.** The `same_kmt_verify_release` setting no
   longer exists (D-033). The same KMT account may complete KMT: Format Review and
   KMT: Registration and Archiving. The one-account rule applies only to steps 2–4

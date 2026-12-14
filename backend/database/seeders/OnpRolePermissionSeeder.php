@@ -30,7 +30,7 @@ class OnpRolePermissionSeeder extends Seeder
             'qms.requirements.identify' => 'Management Committee identifies required QMS documentation.',
             'form.internal.approve_before_coding' => 'Forms Committee approves internal forms before Document Control coding.',
             'document.copy.safeguard' => 'Authorized Person safeguards authorized copies in their unit.',
-            'records.manage' => 'KMT manages operational records and approves disposition.',
+            'records.manage' => 'Document Control manages operational records and approves disposition.',
             'document.cascade' => 'Supervisor cascades documents to staff.',
         ];
 

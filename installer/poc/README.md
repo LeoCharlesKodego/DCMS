@@ -68,7 +68,7 @@ Record the SHA-256 of each downloaded zip when the media is produced; the script
 
 - PHP 8.5.13, Apache 2.4.71 + `mod_fcgid` 2.3.10 and MySQL 8.4.13 ran from this
   folder; the client and the API were served together on 8800.
-- `/api/health` returned `{"status":"ok","application":"ONP DCMS","version":"1.0.0","api_version":"1"}`
+- `/api/health` returned `{"status":"ok","application":"DCMS","version":"1.0.0","api_version":"1"}`
   from the MySQL-backed API.
 - Sign-in as `admin@dcms.local` worked, the forced password change appeared and
   applied, and the first-run administration screens ran on MySQL.

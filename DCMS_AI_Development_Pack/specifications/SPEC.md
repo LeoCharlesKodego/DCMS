@@ -4,11 +4,11 @@
 
 **Decision basis:** D-033, D-041, D-042, D-080 to D-086. D-041 confirms the fixed chain and adds the return rules; D-042 replaces the step-5 effective-date handshake and moves Rev/version assignment to registration. D-080 to D-086 repurpose organizational units as committees and add an optional direct-to-MCC path.
 
-**Scope:** Every controlled document version in ONP DCMS. There is no per-type or per-unit approval chain. The fixed five-step chain is the default; the direct path is additive only (D-085) and applies to committees where "May submit directly to MCC" is enabled (D-084/D-086).
+**Scope:** Every controlled document version in DCMS. There is no per-type or per-unit approval chain. The fixed five-step chain is the default; the direct path is additive only (D-085) and applies to committees where "May submit directly to MCC" is enabled (D-084/D-086).
 
 ## 1. Summary
 
-ONP DCMS runs one fixed five-step approval chain for every document type. It replaces the previously planned configurable workflow engine (`workflows/WORKFLOW_ENGINE.md`, retired). Institutions cannot add, reorder, remove, or scope approval stages, and there is no workflow-template editor.
+DCMS runs one fixed five-step approval chain for every document type. It replaces the previously planned configurable workflow engine (`workflows/WORKFLOW_ENGINE.md`, retired). Institutions cannot add, reorder, remove, or scope approval stages, and there is no workflow-template editor.
 
 | Step | Key | Name shown in the interface | Acting authority | Permission | Scope |
 |---|---|---|---|---|---|

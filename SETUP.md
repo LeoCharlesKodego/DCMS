@@ -606,6 +606,7 @@ machine. The manual `.env` switch above is the portable path.
 | **Two servers on port 8000**, and a correct password is rejected | A stale `php artisan serve` is serving another database | Find the PID with netstat, then `taskkill //PID <pid> //F`. Start one server only. |
 | **PHP extension not loading** (warning such as `Unable to load dynamic library`) | Wrong `extension_dir`, a missing DLL, or a duplicated `extension=` line | Run `php --ini` and open the listed file. Set `extension_dir` to the full path of PHP's `ext` folder. Run `php -m` and fix the first warning. Restart the terminal. |
 | **Upload fails over 2 MB** | Two different limits can cause this: the ngrok demo build labels files as **2 MiB**, and PHP's own limits apply to every upload | Locally, the app accepts 50 MiB, so raise `upload_max_filesize` and `post_max_size` in `php.ini` (A2) and restart the API. In an ngrok demo, 2 MiB is intentional; use a smaller file. |
+| **10/10 Host install fails: Apache starts but health probe returns 500** | The mod_fcgid PHP-FCGI process crashes or terminates before responding; the installer loop times out after ~78 s and reports "DCMS health endpoint did not answer after starting Apache" without showing the real error | Check `C:\DCMS-Data\logs\apache-error.log` for `(OS 109)The pipe has been ended` and `End of script output before headers: index.php`. Re-run the Host installer (administrator PowerShell) which now prints the last 20 lines of the Apache error log and the HTTP status into `setup-host.log` so the user sees the real reason. **Do not lengthen the timeout to hide the problem.** |
 | **database is locked** on SQLite | Two writers at once: a second `artisan` command, a stale server, or a database file on a network drive | Close other terminal jobs. Keep the database on the local disk. Retry. Do not switch to MySQL just to hide the error. |
 
 ## A10. Reset the demo data
@@ -666,3 +667,59 @@ test from another computer on the LAN, see the note below.
 > `--host=0.0.0.0` and Vite with `--host 0.0.0.0`, then open
 > `http://<installer-PC-address>:5173`. This changes only the start commands, not
 > the files.
+
+## A12. Installer payload build and recovery
+The installer asks for a database/data folder in **Host** mode only (default
+`C:\DCMS-Data`). Browse to a folder on a fixed local drive on the Host PC.
+Client installs skip this page. Institution setup displays the selected Host
+folder. Setup preserves an existing database location on repair/update; it
+does not move a live MySQL data directory.
+
+The installer build now requires a complete offline source tree before it changes `installer/staging`:
+
+```text
+C:\dcms-poc\apache\bin\httpd.exe
+C:\dcms-poc\apache\bin\libhttpd.dll
+C:\dcms-poc\apache\modules\mod_fcgid.so
+C:\dcms-poc\php\php.exe
+C:\dcms-poc\php\php-cgi.exe
+C:\dcms-poc\php\ext\php_pdo_mysql.dll
+C:\dcms-poc\php\ext\php_mbstring.dll
+C:\dcms-poc\php\ext\php_openssl.dll
+C:\dcms-poc\mysql\bin\mysqld.exe
+C:\dcms-poc\mysql\bin\mysql.exe
+C:\dcms-poc\mysql\bin\mysqladmin.exe
+C:\dcms-poc\mysql\share\english\errmsg.sys
+```
+
+Download these approved Windows x64 archives from their vendor download pages:
+
+- Apache Lounge: `httpd-2.4.72-261209-Win64-VS18.zip` and `mod_fcgid-2.3.10-win64-VS18.zip` ([Apache Lounge downloads](https://www.apachelounge.com/download/)). Extract Apache under `C:\dcms-poc\apache`; copy `mod_fcgid.so` from the module archive into `C:\dcms-poc\apache\modules\`.
+- PHP for Windows: `php-8.5.13-nts-Win32-vs17-x64.zip` ([PHP Windows releases](https://www.php.net/~windows/releases/)). Extract under `C:\dcms-poc\php`.
+- MySQL Community Server: `mysql-8.4.13.1-winx64.zip` ([MySQL 8.4 downloads](https://dev.mysql.com/downloads/mysql/8.4.html?os=3)). Extract under `C:\dcms-poc\mysql`.
+
+Extract each package into the exact folder shown; do not copy from `C:\DCMS`, `C:\DCMS-Test-App`, or an IT backup. Apache must contain at least 150 files and MySQL at least 200. Put the matching `LibreOffice_*.msi` in `installer\`, then build the client assets with `cd frontend; npm run build`.
+
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-payload.ps1`. A missing or incomplete source stops with a file list and leaves the existing staging and output untouched. A successful stage is audited for secrets, SQLite/log/database folders, institution-specific text, unresolved Apache tokens, and PowerShell parse errors. Host and Client manifests record relative paths, sizes, and SHA-256 hashes. Inno Setup 7 compilation uses:
+
+```powershell
+& "C:\Program Files\Inno Setup 7\ISCC.exe" installer\dcms.iss
+```
+
+Do not distribute an installer smaller than 500 MB; the existing 426,064,290-byte output is below that threshold and is not approved for installation.
+
+### Host setup errors
+
+The Host setup log is `{app}\logs\setup-host.log`; if that location is not writable, use `%ProgramData%\DCMS\logs\setup-host.log`. The script reports the last failing step, reason, and log path. Step 0 verifies the installed Host manifest; a mismatch means the package is incomplete or damaged, so download a fresh installer. Step 0b checks `php-cgi.exe -v/-m`, `mysqld.exe --version`, and `httpd.exe -t` using the service environment before service registration. If Apache health fails, inspect `C:\DCMS-Data\logs\apache-error.log` and the reported HTTP status.
+
+After a partial Host setup, rerun `install-host.ps1` as Administrator after correcting the reported cause. The setup reuses the database, credentials and secrets.
+
+### Client setup errors
+
+Client mode installs only `client\dcms-client.ps1` and its manifest; it does not bundle Apache, PHP, MySQL, LibreOffice, or the backend. The wizard reports whether the Host is unreachable/firewall-blocked, the port is refusing connections, or the responding server is not DCMS. The installer saves a Host address only after a successful health check or explicit confirmation to continue while unreachable. Client logs are `{app}\logs\setup-client.log` or `%ProgramData%\DCMS\logs\setup-client.log`.
+
+### Uninstall data prompt
+
+Uninstall removes DCMS services, firewall rules, scheduled tasks, program files and Client configuration after validating every path under the corresponding DCMS root. It asks whether to delete database/data; the default is No. Even when Yes is selected, directories named `backups` and their contents are preserved. Dry-run scripts under `installer\tests` validate Host payload, Client config persistence and the backup-safe cleanup plan without starting Windows services.
+
+**Verification status:** the temporary-folder Host/Client and cleanup dry runs passed. Inno Setup 7 compiled `installer\dcms.iss` successfully; `installer\Output\dcms-setup-v1.exe` is 586,796,119 bytes and the only `.exe` in `Output`. Host/Client installation, the Host data folder picker, uninstall and live service checks remain UNVERIFIED. After installing, run `installer\tests\verify-installer.ps1` as Administrator; it writes `C:\dcms-verify.txt`.

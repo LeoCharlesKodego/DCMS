@@ -1,7 +1,8 @@
 # Repository guidance
 
-ONP DCMS (Ospital ng Palawan Document Control Management System): Laravel API in
-`backend/`, React + TypeScript + Vite client in `frontend/`.
+DCMS (Document Control Management System): Laravel API in
+`backend/`, React + TypeScript + Vite client in `frontend/`. The product ships
+institution-neutral; institution-specific data is entered by the administrator.
 
 Backend work must additionally follow `backend/AGENTS.md`. Governance and
 specification documents live in `DCMS_AI_Development_Pack/`.

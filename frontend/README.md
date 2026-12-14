@@ -1,6 +1,8 @@
 # DCMS Frontend
 
-Web client for the Ospital ng Palawan Document Control Management System (ONP DCMS).
+Web client for the Document Control Management System (DCMS). It ships
+institution-neutral: the institution's name, units, committees, document types,
+and code components are entered by the administrator in Institution setup.
 
 ## Local development
 
@@ -14,7 +16,7 @@ The interface uses Laravel session authentication for sign-in, sign-out, and req
 ## Project constraints
 
 - Core workflows must remain usable on the institution's local network without an internet dependency.
-- Do not put ONP codes, approval chains, retention periods, or facility data in frontend constants.
+- Do not put institution codes, approval chains, retention periods, or facility data in frontend constants.
 - The backend must enforce authorization and workflow rules; hiding a control in this interface is not an access control.
 - Document upload/migration must not imply approval, and release must remain distinct from approval.
 - Do not display patient charts or patient-identifiable clinical records as ordinary DCMS records.
@@ -24,7 +26,7 @@ The interface uses Laravel session authentication for sign-in, sign-out, and req
 - Responsive navigation shell for the documented DCMS modules.
 - System-administrator page for configuring document type labels and hierarchical categories; code values are stored as entered while D-019 remains open.
 - Overview empty state that does not invent institution or document data.
-- Setup links for ONP, access, and configurable workflow areas.
+- Setup links for the institution, access, and document configuration areas.
 - Self-hosted Archivo and Source Serif 4; the interface makes no external font request.
 - Vite forwards local `/api` requests to the Laravel development server at `127.0.0.1:8000`.
 
@@ -43,7 +45,7 @@ bash backend/scripts/dev-local.sh
 ```
 
 The script creates `backend/database/local-dev.sqlite`, applies migrations, seeds
-ONP roles, creates the disposable local account `admin@dcms.local`, writes its
+the configurable default roles, creates the disposable local account `admin@dcms.local`, writes its
 generated password to `backend/.env.dev-local`, and serves `/api` on
 `http://127.0.0.1:8000`. The account command refuses to run in production or
 against a non-SQLite database.

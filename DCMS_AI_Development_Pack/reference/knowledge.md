@@ -22,8 +22,9 @@ candidate. Never assume it, scaffold it, or install it.
   pack's specs (level 2). Where it differs from other pack files, the differences are listed at its top
   and tracked as open decisions (D-006, D-014, D-015 to D-018). Do NOT pick a side. Ask me.
 - `reference/` holds the first institution's (ONP) original guidelines, templates, and code lists.
-  It is SOURCE MATERIAL for configuration and seed data, not product behavior and not approved
-  requirements. Its own inconsistencies are listed in `ONP_ORIGINAL_GUIDELINES.md` section 12
+  It is SOURCE MATERIAL for configuration and optional demo/test fixtures, not product behavior,
+  not approved requirements, and not data preloaded by a fresh install (D-093). Its own
+  inconsistencies are listed in `ONP_ORIGINAL_GUIDELINES.md` section 12
   and tracked as D-019 to D-023. Do NOT pick a version silently. Ask me.
 - Work from the Markdown files. Do not try to read `reference/source_originals/*.docx`.
 - This file ADDS scope/agent rules. If this file and the pack differ, follow the
@@ -34,7 +35,7 @@ candidate. Never assume it, scaffold it, or install it.
 |---|---|
 | Purpose, scope | specifications/PROJECT_VISION.md |
 | ONP original guidelines: roles, RACI, coding process, templates, register forms, KPIs, flagged issues | reference/ONP_ORIGINAL_GUIDELINES.md |
-| ONP service/section/unit/committee and document-type codes (seed data, flagged) | reference/ONP_CODE_LISTS.md |
+| ONP service/section/unit/committee and document-type codes (reference source for `DemoInstitutionSeeder`, flagged) | reference/ONP_CODE_LISTS.md |
 | Original proposal: 18 deliverables, named reports, 15 client questions, roadmap, privacy/ISO references | specifications/PROPOSAL_BASELINE.md |
 | Features, acceptance criteria | specifications/FUNCTIONAL_REQUIREMENTS.md |
 | Security, performance, reliability | specifications/NON_FUNCTIONAL_REQUIREMENTS.md |
@@ -64,7 +65,7 @@ candidate. Never assume it, scaffold it, or install it.
 - Retention expiry does not authorize destruction.
 - No compliance claims (ISO, legal, DOH, privacy) without verified sources and evidence.
 - Institution-specific values (ONP codes, code format, stamps, roles, retention periods, templates) are
-  CONFIGURATION / SEED DATA. Never hard-code them in application logic.
+  CONFIGURATION entered by the administrator, or optional `DemoInstitutionSeeder` fixtures. Never hard-code them in application logic.
 - No cloud services for core workflows. The system must work on an offline LAN.
 
 ## Scope rules (strict)

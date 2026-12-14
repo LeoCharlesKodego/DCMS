@@ -45,7 +45,7 @@ Permissions should be evaluated using:
 
 ## Fixed approval authority (D-033)
 
-ONP DCMS has one approval chain for every document type; it is not configured per
+DCMS has one approval chain for every document type; it is not configured per
 institution, type, category, or unit. Full rules and transitions are in
 `specifications/SPEC.md`.
 

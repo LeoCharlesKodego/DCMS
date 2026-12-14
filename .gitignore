@@ -28,6 +28,11 @@ installer/Output/
 installer/*.msi
 installer/*.exe
 installer/*.log
+# Installer scratch and local artifacts
+/installer/*.bak
+/installer/logs/
+/installer/CompileTest/
+
 # Local test/e2e artifacts
 /test-results/
 /e2e-final.log

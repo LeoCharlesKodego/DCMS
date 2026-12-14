@@ -9,7 +9,7 @@
 - Work only within your current role and organizational-unit assignment.
 - Report incorrect metadata or duplicate candidates; do not silently replace a released file.
 - Do not share account credentials or use another person's account to record a decision.
-- Treat retained and distributed files according to ONP confidentiality and paper-copy procedures.
+- Treat retained and distributed files according to your institution's confidentiality and paper-copy procedures.
 
 ## KMT
 

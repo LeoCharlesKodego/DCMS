@@ -33,7 +33,8 @@ class SetupStatusController extends Controller
         try {
             if (in_array($engine, ['mysql', 'mariadb'], true)) {
                 $row = DB::selectOne('select @@datadir as path');
-                $location = $row->path ?? null;
+                $dataDirectory = str_replace('\\', '/', rtrim((string) ($row->path ?? ''), '/\\'));
+                $location = $dataDirectory !== '' ? rtrim(dirname($dataDirectory), '/') : null;
             } elseif ($engine === 'sqlite') {
                 $location = (string) config('database.connections.sqlite.database');
             }

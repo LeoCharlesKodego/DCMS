@@ -1,6 +1,7 @@
 # DCMS AI Development Pack
 
-**Project:** Ospital ng Palawan Document Control Management System (ONP DCMS)  
+**Project:** Document Control Management System (DCMS) — institution-neutral; the
+ONP material in `reference/` is source reference only and is not preloaded  
 **Document set:** AI development instructions and system specification  
 **Version:** 1.0 â€” Planning baseline  
 **Status:** Owner authorized initial implementation on 2026-11-11; unresolved decisions remain tracked in `governance/OPEN_DECISIONS.md`.

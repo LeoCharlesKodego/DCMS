@@ -1315,3 +1315,25 @@ Still open:
 - Approved by: Project owner
 - Date: 2026-12-11
 - Status: Approved
+## Decision ID: D-095 (already approved, no change needed)
+- Question: Under Apache+mod_fcgid, php-cgi.exe exits silently when SystemRoot/windir/TEMP/TMP are absent from its environment; every PHP request returns 500 ("(OS 109)The pipe has been ended"). Does the installer need to ensure these variables are present, or is the problem in the application code?
+- Options considered:
+  - (i) Add FcgidInitialEnv directives to the httpd.conf template (SystemRoot, windir, TEMP, TMP, PHPRC, PATH, COMSPEC) so mod_fcgid passes them to php-cgi.exe; add a pre-flight check in install-host.ps1 that runs php-cgi.exe -v with the minimal environment and fails fast if it exits with non-zero.
+  - (ii) Leave the template unchanged and rely on the health probe error reporting (D-094) to surface the 500; accept that PHP-FCGI will not work on this Windows setup without the environment variables.
+  - (iii) Switch from mod_fcgid to a different PHP handler (e.g., php-fpm with Apache) which passes environment variables differently.
+- Approved decision: option (i). The FcgidInitialEnv directives ensure mod_fcgid passes required Windows environment variables to php-cgi.exe. The pre-flight check in install-host.ps1 runs php-cgi.exe -v with the minimal environment and stops with a clear message if it fails, preventing a service start that would only produce 500s. The health probe (D-094) then shows the real error instead of hiding it behind a timeout. The data-root\tmp folder is created and LocalSystem is granted modify rights, which is required by mod_fcgid / php-cgi.exe.
+- Reason: Root cause confirmed (2026-12-14 manual test): php-cgi.exe exits with code -2 when SystemRoot/windir/TEMP/TMP are absent. Under the Apache service, mod_fcgid does not pass them, so every PHP request returns 500. Adding FcgidInitialEnv directives to the template and the pre-flight check fixes the issue at the source rather than papering over it with better error reporting.
+- Amends/extends: D-094 (health probe error reporting). Does not change application behavior; it makes the environment correct so PHP actually works.
+- Impacted files/modules: `installer/host/httpd.conf.template` (new, added FcgidInitialEnv block); `installer/host/install-host.ps1` (added 10a/10 php-cgi pre-flight check with DataRoot\tmp folder creation and icacls modify for LocalSystem; improved health probe error reporting); `SETUP.md` (troubleshooting entry for 10/10 Host install fails).
+- Approved by: Project owner
+- Date: 2026-12-14
+- Status: Approved
+## Decision ID: D-096 — Guard installer payload and preserve backups
+- Question: How should DCMS prevent an incomplete Host package from reaching setup, ensure setup failures remain diagnosable, and protect backups during uninstall?
+- Decision: Require the approved Apache 2.4 + mod_fcgid, PHP 8.5 NTS and MySQL 8.4 binary layout and app prerequisites at build time; audit staged files and generate role-specific SHA-256 manifests. At install time verify the Host or Client manifest before the corresponding setup script proceeds, create setup logs in `{app}\logs` with `%ProgramData%\DCMS\logs` fallback, and show the failing step/reason in Host failure dialogs. Host runtime preflight checks php-cgi, mysqld and httpd with the configured service environment. Uninstall asks before deleting the database/data, defaults to No, validates paths under known DCMS roots and preserves every folder named `backups`.
+- Reason: The failed Host package was built from incomplete Apache/MySQL folders without a completeness guard. An incomplete package must stop before service configuration; setup logs must survive an unwritable install directory; recovery and uninstall must not silently erase data or backups.
+- Impacted files: `installer/build-payload.ps1`, `installer/dcms.iss`, `installer/host/install-host.ps1`, `installer/host/uninstall-dcms.ps1`, `installer/client/dcms-client.ps1`, `installer/tests/`.
+- Verification: Temporary-folder dry runs and PowerShell parsing passed on 2026-12-14. The configured `C:\dcms-poc` binary stack is absent. Inno Setup 7 is present but was not run; full build and live install remain UNVERIFIED.
+- Approved by: Project owner (explicit request in this task)
+- Date: 2026-12-14
+- Status: Approved

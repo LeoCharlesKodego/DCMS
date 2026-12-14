@@ -509,10 +509,10 @@ Ongoing log, updated screen by screen. Rule applied: keep labels, rules, errors,
 
 | Item | Found | Action |
 |---|---|---|
-| Page `<title>` | `ONP DCMS · Document Control` | Set to `ONP DCMS`. |
+| Page `<title>` | `ONP DCMS · Document Control` | Now `DCMS` (institution-neutral; the view name is carried by the `<h1>`). |
 | Favicon | `public/favicon.svg` was the Vite logo and was never linked from `index.html` | Replaced with the DCMS seal mark; linked as `rel="icon"`. |
 | Unused scaffold assets | `src/assets/react.svg`, `src/assets/vite.svg`, `src/assets/hero.png`, `public/icons.svg` (Bluesky/social symbol set) | Deleted; nothing referenced them. |
-| `package.json` description | absent | `ONP DCMS web client`. |
+| `package.json` description | absent | Now `DCMS web client`. |
 | `frontend/README.md` | "React + TypeScript + Vite foundation…", "responsive foundation preview" | Rewritten to "Web client for…" and the preview sentence removed. |
 | AI/authorship markers | No occurrences of AI, generated, Claude, Copilot, GPT, assistant, vibe, or Lorem ipsum in source. `package-lock.json` contains `github.com/sponsors/ai` dependency metadata only. | Nothing to change. |
 | Code comments | Only CSS comments explaining glass fallbacks and token intent | Kept — they explain why, not the generation process. |
@@ -530,7 +530,7 @@ Ongoing log, updated screen by screen. Rule applied: keep labels, rules, errors,
 - Footer (`DCMS · Institutional Document Control`, `Local-network ready · Foundation preview`) — duplicate branding plus scaffold wording.
 - Sidebar caption `Ospital ng Palawan` — duplicated the institution card directly below; now `Document control`.
 - `Private by design` / `Built for your local network` — tagline; now `Local network` / `No internet required`.
-- `ONP WORKSPACE` / `Ospital ng Palawan setup needed` and the chevron (which implied a menu that does not exist) — now `INSTITUTION` / `Ospital ng Palawan` / `Setup required`.
+- `ONP WORKSPACE` / `Ospital ng Palawan setup needed` and the chevron (which implied a menu that does not exist) — now `INSTITUTION` / `Your institution` / `Setup required`, with the saved institution name shown once setup is complete.
 - Placeholder nav count `—` on My tasks — a dash standing in for a number.
 - Sign-out glyph `⇥` with a `title` tooltip — now a visible `Sign out` button.
 - Module placeholder: `MODULE FOUNDATION`, `{title} is being prepared`, the “approved DCMS scope” sentence, the configurable-settings note, and the divider — replaced with one sentence and the return action. No navigation entry reaches this branch: all 13 entries were exercised in the headless suite and each loads its own view, so no entries were hidden.
@@ -675,7 +675,7 @@ Ongoing log, updated screen by screen. Rule applied: keep labels, rules, errors,
 
 ### 10.8 Remaining screens
 
-Administration forms, workflow configuration, reports, and the remaining modules still carry template-style copy and will be audited as each is restyled. Per-view document titles (`<view> · ONP DCMS`) now update on navigation for every view.
+Administration forms, workflow configuration, reports, and the remaining modules still carry template-style copy and will be audited as each is restyled. Per-view document titles (`<view> · DCMS`) now update on navigation for every view.
 
 ### 10.9 Development seed copy (Phase 3, step 2 follow-up)
 

@@ -7,11 +7,11 @@ DCMS accounts are stored in the configured MySQL database. Passwords are hashed 
 1. Copy `.env.example` to `.env`, set a private database password, and generate the application key with `php artisan key:generate`.
 2. Create the `dcms` database and its least-privileged application user in MySQL. Keep MySQL bound to the local machine during development.
 3. Run `php artisan migrate` from the `backend` directory after confirming the configured database connection.
-4. Load the ONP role definitions and explicit source duties with `php artisan db:seed --class=OnpRolePermissionSeeder`. This uses only roles and duties recorded in `reference/ONP_ORIGINAL_GUIDELINES.md`; it does not configure unresolved approval sequencing or add roles from the generic suggested-role list.
+4. Load the configurable role definitions and their permissions with `php artisan db:seed --class=ReferenceDataSeeder`. It creates the generic starting roles and the default administrator; it creates no institution identity, committees, units, document types, or code components (D-093).
 5. Run `php artisan dcms:bootstrap-admin` in a private terminal. Enter the named administrator account and a password of at least 12 characters when prompted. The command is refused after any account already exists and records the bootstrap event.
 6. Start Laravel and the frontend using the development commands in the frontend README, then sign in with that account.
-7. Use **Users & access** to create individual accounts, assign an ONP source role to its work scope and validity dates, deactivate accounts, and reset passwords. New accounts must change their temporary password at first sign-in. System administrator status remains separate from document roles.
-8. Use **Institution setup** to maintain the ONP profile and build the organizational hierarchy. Organizational unit names and levels are configurable. The original ONP unit-code lists have not been seeded while the source duplicates remain unresolved.
+7. Use **Users & access** to create individual accounts, assign a role to its work scope and validity dates, deactivate accounts, and reset passwords. New accounts must change their temporary password at first sign-in. System administrator status remains separate from document roles.
+8. Use **Institution setup** to enter your institution's profile and build the organizational hierarchy. Organizational unit names and levels are configurable. On a fresh install the institution is empty, so the setup checklist stays incomplete until the name is saved.
 
 The bootstrap command asks for the password without echoing it. Do not place passwords in command arguments, source files, screenshots, or shared notes. Create a second individually named system administrator once the user-administration module is available.
 
@@ -40,18 +40,17 @@ If either verifier cannot affirm the authorization or the named target is not an
 
 ## Deployment security
 
-The local development setup uses HTTP on loopback. Before serving DCMS to other LAN computers, configure HTTPS on the production web server and set `SESSION_SECURE_COOKIE=true` in its protected environment. Keep `.env`, MySQL credentials, session files, and database backups inaccessible to web users. Current `/admin/*` and document-configuration write endpoints require System Administrator access; all other protected APIs require an authenticated active account. Role-permission checks use active assignments and validity dates; organizational-unit grants require an exact unit match and do not inherit to descendants. System Administrator status never bypasses document-role checks. The document registry uses those grants for scoped visibility and creation; KMT code assignment and Master Code Register access also require their source-derived permissions. D-017 approval sequencing remains unresolved. To initialize roles, run `php artisan db:seed --class=OnpRolePermissionSeeder` after migrations. Migrations and seeders have not been run.
+The local development setup uses HTTP on loopback. Before serving DCMS to other LAN computers, configure HTTPS on the production web server and set `SESSION_SECURE_COOKIE=true` in its protected environment. Keep `.env`, MySQL credentials, session files, and database backups inaccessible to web users. Current `/admin/*` and document-configuration write endpoints require System Administrator access; all other protected APIs require an authenticated active account. Role-permission checks use active assignments and validity dates; organizational-unit grants require an exact unit match and do not inherit to descendants. System Administrator status never bypasses document-role checks. The document registry uses those grants for scoped visibility and creation; KMT code assignment and Master Code Register access also require their source-derived permissions. D-017 approval sequencing remains unresolved. To initialize roles, run `php artisan db:seed --class=ReferenceDataSeeder` after migrations (the installer already does).
 # Document registry setup
 
-After reviewing the generated migrations, apply them in the intended deployment, then seed the ONP role permissions and official code lists:
+After reviewing the generated migrations, apply them in the intended deployment, then seed the configurable roles and the default administrator:
 
 ```bash
 php artisan migrate
-php artisan db:seed --class=OnpRolePermissionSeeder
-php artisan db:seed --class=OnpCodeListSeeder
+php artisan db:seed --class=ReferenceDataSeeder
 ```
 
-The ONP code-list seeder reads `DCMS_AI_Development_Pack/reference/ONP_CODE_LISTS.md` from the project root. It preserves every listed source row, marks repeated/flagged conflict codes unavailable, and does not invent replacements. Review the source file and current plan before running these commands. Migrations and seeders have not been run as part of Task 3.3 implementation.
+A fresh install is institution-neutral: institution name, codes, units, committees, and document types are entered in Institution setup, not seeded. The ONP code lists are optional demo source material and are loaded only by the deliberately named `DemoInstitutionSeeder`, which reads `DCMS_AI_Development_Pack/reference/ONP_CODE_LISTS.md` from the project root. It preserves every listed source row, marks repeated/flagged conflict codes unavailable, and does not invent replacements. No migration, installer step, or plain `db:seed` calls it.
 
 ## Versioned document files
 

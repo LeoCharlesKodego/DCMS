@@ -2,7 +2,7 @@
   "name": "frontend",
   "private": true,
   "version": "0.0.0",
-  "description": "ONP DCMS web client",
+  "description": "DCMS web client",
   "type": "module",
   "scripts": {
     "dev": "vite",
