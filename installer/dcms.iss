@@ -51,7 +51,6 @@ MinVersion=10.0
 OutputDir=Output
 OutputBaseFilename=dcms-setup-v1
 SetupIconFile=assets\dcms.ico
-UninstallDisplayIcon={app}\dcms.ico
 UninstallDisplayName=DCMS
 Compression=lzma2/ultra
 SolidCompression=yes
@@ -120,6 +119,8 @@ var
   SetupFailure: Integer;
   AllowUnreachableParam: Boolean;
   DeleteDataOnUninstall: Boolean;
+  HostDataInitialValue: String;
+  HostDataPrefilled: Boolean;
 
 // Setup completes normally even when a post-install step fails, because the
 // program files are already in place. This exit code tells an unattended
@@ -178,13 +179,21 @@ begin
   RolePage.Add('Client - connect to an existing DCMS Host');
   RolePage.Values[0] := True;
 
-  HostDataPage := CreateInputDirPage(RolePage.ID,
+  // Keep the directory picker after Inno's install-directory page, where the
+  // {app} constant has already been initialized. Creating an input-directory
+  // page before wpSelectDir can make Inno resolve its default directory too
+  // early on an upgrade.
+  HostDataPage := CreateInputDirPage(wpSelectDir,
     'Host data folder',
     'Where should this Host store its database and documents?',
     'Choose a folder on this PC. This setting is used only when installing the Host; Client installs do not use a data folder.',
     False, 'New folder');
   HostDataPage.Add('DCMS Host data folder:');
-  HostDataPage.Values[0] := InstalledHostDataRoot();
+  // Keep page construction independent of registry-selected folder state;
+  // the registered data root is checked before proceeding below to prevent
+  // moving an existing database.
+  HostDataInitialValue := InstalledHostDataRoot();
+  HostDataPage.Values[0] := 'C:\DCMS-Data';
 
   ClientPage := CreateInputQueryPage(HostDataPage.ID,
     'DCMS Host connection',
@@ -211,7 +220,17 @@ begin
   if PortParam <> '' then
     ClientPage.Values[1] := PortParam;
   if DataRootParam <> '' then
-    HostDataPage.Values[0] := DataRootParam;
+    HostDataInitialValue := DataRootParam;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  // Set the selected data root only after the wizard has initialized {app}.
+  if (HostDataPage <> nil) and (CurPageID = HostDataPage.ID) and
+     (not HostDataPrefilled) then begin
+    HostDataPage.Values[0] := HostDataInitialValue;
+    HostDataPrefilled := True;
+  end;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;

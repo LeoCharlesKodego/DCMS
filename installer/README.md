@@ -108,7 +108,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\tests\test-cleanup
 
 The elevated post-install self-test is `installer\tests\verify-installer.ps1`; it writes `C:\dcms-verify.txt`.
 
-**Current build succeeded:** the guarded stage completed and Inno Setup 7 compiled the installer. `C:\dcms-poc` contains Apache (1,000 files / 41.3 MB), PHP (78 files / 98.2 MB), and MySQL (296 files / 1,204.7 MB). `Output\dcms-setup-v1.exe` is 586,796,119 bytes (about 559.6 MiB), dated 2026-12-14 4:33:49 PM; it exceeds 500 MB and is the only `.exe` in `Output`.
+**Current build succeeded and opened successfully:** Inno Setup 7 compiled the installer after moving the Host data page behind the install-folder page and removing the startup-time uninstaller icon constant. The working `Output\dcms-setup-v1.exe` is 586,796,140 bytes (about 559.6 MiB), dated 2026-12-15 9:19:48 AM. Earlier recovery builds may also be present in `Output`.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File installer\build-payload.ps1 -PocRoot C:\dcms-poc
